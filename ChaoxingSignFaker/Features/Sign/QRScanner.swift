@@ -149,6 +149,7 @@ struct QRScannerScreen: View {
     @State private var failureMessage: String?
     @State private var manualCode = ""
     @State private var showManual = false
+    @FocusState private var isManualCodeFocused: Bool
 
     var body: some View {
         ZStack {
@@ -224,22 +225,32 @@ struct QRScannerScreen: View {
                     Section("二维码内容") {
                         TextField("SIGNIN: 或 https://…", text: $manualCode, axis: .vertical)
                             .lineLimit(3...6)
+                            .focused($isManualCodeFocused)
                     }
                     Section {
                         Button("使用此内容") {
                             let code = manualCode.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !code.isEmpty else { return }
+                            isManualCodeFocused = false
                             showManual = false
                             dismiss()
                             onCode(code)
                         }
                     }
                 }
+                .scrollDismissesKeyboard(.immediately)
                 .navigationTitle("手动输入")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showManual = false }
+                        Button("取消") {
+                            isManualCodeFocused = false
+                            showManual = false
+                        }
+                    }
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("完成") { isManualCodeFocused = false }
                     }
                 }
             }

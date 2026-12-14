@@ -7,6 +7,7 @@ struct CourseListView: View {
     @State private var showsAllCourses = false
     @State private var isCollapsing = false
     @State private var isCollapseRequested = false
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -26,6 +27,7 @@ struct CourseListView: View {
                 .readableWidth()
                 .padding(.bottom, 24)
             }
+            .scrollDismissesKeyboard(.immediately)
             .background(Color.appPage)
             .scrollIndicators(.hidden)
             .navigationTitle("签到")
@@ -36,6 +38,15 @@ struct CourseListView: View {
             .task {
                 if app.courses.isEmpty, !app.isLoadingCourses {
                     await app.loadCourses()
+                }
+            }
+            .onChange(of: app.route.count) { _, _ in
+                isSearchFocused = false
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { isSearchFocused = false }
                 }
             }
             .onChange(of: isCollapseRequested) { _, requested in
@@ -351,6 +362,9 @@ struct CourseListView: View {
             TextField("搜索课程、老师或班级", text: $courseQuery)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .focused($isSearchFocused)
+                .submitLabel(.search)
+                .onSubmit { isSearchFocused = false }
             if !courseQuery.isEmpty {
                 Button {
                     courseQuery = ""

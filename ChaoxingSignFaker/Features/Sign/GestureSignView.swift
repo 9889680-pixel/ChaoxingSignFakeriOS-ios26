@@ -17,6 +17,7 @@ struct GestureSignView: View {
     @State private var useCurrentLocation = false
     @State private var showManualInput = false
     @State private var manualCode = ""
+    @FocusState private var isManualCodeFocused: Bool
 
     var body: some View {
         ScrollView {
@@ -31,9 +32,16 @@ struct GestureSignView: View {
             .readableWidth()
             .padding(.vertical, 14)
         }
+        .scrollDismissesKeyboard(.immediately)
         .background(Color.appPage)
         .navigationTitle("手势签到")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { isManualCodeFocused = false }
+            }
+        }
         .task {
             if flow == nil {
                 let model = SignFlowModel(app: app, destination: destination)
@@ -141,6 +149,9 @@ struct GestureSignView: View {
 
                 Button("无法绘制？输入手势数字") {
                     showManualInput.toggle()
+                    if !showManualInput {
+                        isManualCodeFocused = false
+                    }
                 }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Color.appTeal)
@@ -154,8 +165,10 @@ struct GestureSignView: View {
                         TextField("例如 1236", text: $manualCode)
                             .keyboardType(.numberPad)
                             .textFieldStyle(.roundedBorder)
+                            .focused($isManualCodeFocused)
                             .accessibilityLabel("手势数字序列")
                         Button("使用该手势") {
+                            isManualCodeFocused = false
                             let digits = manualCode.filter { $0 >= "1" && $0 <= "9" }
                             gestureCode = String(digits.prefix(9))
                             message = gestureCode.isEmpty ? "请输入 1-9 的数字" : "已使用输入的手势"

@@ -7,6 +7,11 @@ struct SettingsView: View {
         case custom = "自定义 UA"
     }
 
+    private enum ClientField {
+        case userAgent
+        case packageName
+    }
+
     @Environment(AppModel.self) private var app
     @State private var showLogoutAlert = false
     @State private var preset: ClientPreset = .standard
@@ -14,6 +19,7 @@ struct SettingsView: View {
     @State private var customPackage = ""
     @State private var imageCacheBytes: Int64 = 0
     @State private var isClearingImageCache = false
+    @FocusState private var focusedField: ClientField?
 
     var body: some View {
         ScrollView {
@@ -30,9 +36,16 @@ struct SettingsView: View {
             .readableWidth()
             .padding(.bottom, 28)
         }
+        .scrollDismissesKeyboard(.immediately)
         .background(Color.appPage)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { focusedField = nil }
+            }
+        }
         .onAppear(perform: loadClientFields)
         .task { await refreshImageCache() }
         .alert("退出登录？", isPresented: $showLogoutAlert) {
@@ -113,6 +126,7 @@ struct SettingsView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     TextField("Dalvik/2.1.0 …", text: $customUA, axis: .vertical)
+                        .focused($focusedField, equals: .userAgent)
                         .font(.system(.caption, design: .monospaced))
                         .lineLimit(3...5)
                         .padding(10)
@@ -122,6 +136,7 @@ struct SettingsView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     TextField("com.chaoxing.mobile", text: $customPackage)
+                        .focused($focusedField, equals: .packageName)
                         .font(.system(.caption, design: .monospaced))
                         .padding(10)
                         .background(Color.appElevated)
@@ -130,6 +145,7 @@ struct SettingsView: View {
             }
 
             Button("保存客户端设置") {
+                focusedField = nil
                 app.updatePreferences { preferences in
                     switch preset {
                     case .standard:

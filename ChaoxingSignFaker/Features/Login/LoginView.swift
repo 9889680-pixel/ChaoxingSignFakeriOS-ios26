@@ -10,7 +10,8 @@ struct LoginView: View {
 
     private enum Field {
         case phone
-        case password
+        case passwordSecure
+        case passwordPlain
     }
 
     var body: some View {
@@ -46,19 +47,30 @@ struct LoginView: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 10) {
-                            Group {
-                                if showPassword {
-                                    TextField("学习通密码", text: $password)
-                                } else {
-                                    SecureField("学习通密码", text: $password)
-                                }
+                            ZStack(alignment: .leading) {
+                                SecureField("学习通密码", text: $password)
+                                    .focused($focusedField, equals: .passwordSecure)
+                                    .opacity(showPassword ? 0 : 1)
+                                    .allowsHitTesting(!showPassword)
+                                    .accessibilityHidden(showPassword)
+
+                                TextField("学习通密码", text: $password)
+                                    .focused($focusedField, equals: .passwordPlain)
+                                    .opacity(showPassword ? 1 : 0)
+                                    .allowsHitTesting(showPassword)
+                                    .accessibilityHidden(!showPassword)
                             }
                             .textContentType(.password)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .focused($focusedField, equals: .password)
+                            .submitLabel(.done)
+                            .onSubmit { focusedField = nil }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .frame(height: 22)
+                            .onChange(of: showPassword) { _, revealed in
+                                guard focusedField == .passwordSecure || focusedField == .passwordPlain else { return }
+                                focusedField = revealed ? .passwordPlain : .passwordSecure
+                            }
                             Button {
                                 showPassword.toggle()
                             } label: {
@@ -149,6 +161,13 @@ struct LoginView: View {
             .readableWidth()
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { focusedField = nil }
+            }
+        }
         .onAppear {
             if phone.isEmpty {
                 phone = app.prefillPhone

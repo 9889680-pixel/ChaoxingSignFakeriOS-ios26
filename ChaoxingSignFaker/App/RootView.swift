@@ -14,7 +14,10 @@ struct RootView: View {
             case .welcome:
                 WelcomeView()
             case .login:
-                LoginView()
+                NavigationStack {
+                    LoginView()
+                        .toolbar(.hidden, for: .navigationBar)
+                }
             case .main:
                 MainTabView()
             }

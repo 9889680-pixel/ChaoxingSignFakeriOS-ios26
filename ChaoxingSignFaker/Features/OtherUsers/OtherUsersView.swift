@@ -204,6 +204,14 @@ struct AddOtherUserSheet: View {
     @State private var showPassword = false
     @State private var isSubmitting = false
     @State private var errorMessage: String?
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case phone
+        case passwordSecure
+        case passwordPlain
+        case link
+    }
 
     var body: some View {
         NavigationStack {
@@ -217,23 +225,36 @@ struct AddOtherUserSheet: View {
                     TextField("手机号", text: $phone)
                         .keyboardType(.phonePad)
                         .textContentType(.telephoneNumber)
+                        .focused($focusedField, equals: .phone)
                         .padding(12)
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     HStack(spacing: 10) {
-                        Group {
-                            if showPassword {
-                                TextField("学习通密码", text: $password)
-                            } else {
-                                SecureField("学习通密码", text: $password)
-                            }
+                        ZStack(alignment: .leading) {
+                            SecureField("学习通密码", text: $password)
+                                .focused($focusedField, equals: .passwordSecure)
+                                .opacity(showPassword ? 0 : 1)
+                                .allowsHitTesting(!showPassword)
+                                .accessibilityHidden(showPassword)
+
+                            TextField("学习通密码", text: $password)
+                                .focused($focusedField, equals: .passwordPlain)
+                                .opacity(showPassword ? 1 : 0)
+                                .allowsHitTesting(showPassword)
+                                .accessibilityHidden(!showPassword)
                         }
                         .textContentType(.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit { focusedField = nil }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: 22)
+                        .onChange(of: showPassword) { _, revealed in
+                            guard focusedField == .passwordSecure || focusedField == .passwordPlain else { return }
+                            focusedField = revealed ? .passwordPlain : .passwordSecure
+                        }
                         Button {
                             showPassword.toggle()
                         } label: {
@@ -252,6 +273,7 @@ struct AddOtherUserSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     Button(isSubmitting ? "正在登录…" : "登录并添加") {
+                        focusedField = nil
                         Task { await addByPassword() }
                     }
                     .buttonStyle(PrimaryButtonStyle(isEnabled: !phone.isEmpty && !password.isEmpty && !isSubmitting))
@@ -272,6 +294,7 @@ struct AddOtherUserSheet: View {
 
                     TextField("导入链接", text: $link, axis: .vertical)
                         .lineLimit(2...4)
+                        .focused($focusedField, equals: .link)
                         .padding(12)
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -287,6 +310,7 @@ struct AddOtherUserSheet: View {
                             errorMessage = "链接格式不正确"
                             return
                         }
+                        focusedField = nil
                         dismiss()
                         Task { await app.importShared(shared) }
                     }
@@ -294,6 +318,7 @@ struct AddOtherUserSheet: View {
                     .disabled(link.isEmpty)
 
                     Button("扫描二维码") {
+                        focusedField = nil
                         dismiss()
                         onScan()
                     }
@@ -302,12 +327,17 @@ struct AddOtherUserSheet: View {
                 }
                 .padding()
             }
+            .scrollDismissesKeyboard(.immediately)
             .background(Color.appPage)
             .navigationTitle("添加代签用户")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { focusedField = nil }
                 }
             }
         }
