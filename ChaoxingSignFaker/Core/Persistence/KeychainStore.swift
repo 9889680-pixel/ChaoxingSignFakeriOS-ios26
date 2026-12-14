@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum KeychainStore {
-    private static let service = "org.aquamarine5.brainspark.chaoxingsignfaker.ios.credentials"
+    private static let service = "cn.whohh.chaoxingsignfaker.credentials"
 
     struct Secrets: Codable {
         var encryptedPassword: String
@@ -107,7 +107,7 @@ enum KeychainStore {
         }
     }
 
-    private static let storeKeyService = "org.aquamarine5.brainspark.chaoxingsignfaker.ios.store-key"
+    private static let storeKeyService = "cn.whohh.chaoxingsignfaker.store-key"
     private static let storeKeyAccount = "master"
 
     static func storeKey() -> Data? {

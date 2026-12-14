@@ -259,7 +259,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.20.0;
-				PRODUCT_BUNDLE_IDENTIFIER = org.aquamarine5.brainspark.chaoxingsignfaker.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.whohh.chaoxingsignfaker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -283,7 +283,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.20.0;
-				PRODUCT_BUNDLE_IDENTIFIER = org.aquamarine5.brainspark.chaoxingsignfaker.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.whohh.chaoxingsignfaker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
