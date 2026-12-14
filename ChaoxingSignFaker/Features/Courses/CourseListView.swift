@@ -3,35 +3,87 @@ import SwiftUI
 struct CourseListView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var courseQuery = ""
+    @State private var showsAllCourses = false
+    @State private var isCollapsing = false
+    @State private var isCollapseRequested = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                header
-                if app.isCloneSession {
-                    cloneBanner
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 18) {
+                    header
+                    if app.isCloneSession {
+                        cloneBanner
+                    }
+                    quickActions
+                    imEntry
+                    coursesSection
+                        .id("coursesSection")
+                    footer
                 }
-                quickActions
-                imEntry
-                coursesSection
-                footer
+                .padding(.horizontal, AppTheme.pagePadding)
+                .readableWidth()
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, AppTheme.pagePadding)
-            .readableWidth()
-            .padding(.bottom, 24)
-        }
-        .background(Color.appPage)
-        .scrollIndicators(.hidden)
-        .navigationTitle("签到")
-        .navigationBarTitleDisplayMode(.large)
-        .refreshable {
-            await app.refreshCourses()
-        }
-        .task {
-            if app.courses.isEmpty, !app.isLoadingCourses {
-                await app.loadCourses()
+            .background(Color.appPage)
+            .scrollIndicators(.hidden)
+            .navigationTitle("签到")
+            .navigationBarTitleDisplayMode(.large)
+            .refreshable {
+                await app.refreshCourses()
+            }
+            .task {
+                if app.courses.isEmpty, !app.isLoadingCourses {
+                    await app.loadCourses()
+                }
+            }
+            .onChange(of: isCollapseRequested) { _, requested in
+                guard requested, showsAllCourses else { return }
+                withAnimation(.easeInOut(duration: 0.2), completionCriteria: .logicallyComplete) {
+                    proxy.scrollTo("coursesSection", anchor: .top)
+                } completion: {
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        showsAllCourses = false
+                    }
+                    isCollapsing = false
+                    isCollapseRequested = false
+                }
+            }
+            .onChange(of: showsAllCourses) { _, newValue in
+                guard !newValue else { return }
+                proxy.scrollTo("coursesSection", anchor: .top)
             }
         }
+    }
+
+    private var trimmedCourseQuery: String {
+        courseQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isSearchingCourses: Bool {
+        !trimmedCourseQuery.isEmpty
+    }
+
+    private var filteredCourses: [ChaoxingCourse] {
+        guard isSearchingCourses else { return app.courses }
+        return app.courses.filter { course in
+            course.courseName.localizedCaseInsensitiveContains(trimmedCourseQuery)
+                || (course.teacherName ?? "").localizedCaseInsensitiveContains(trimmedCourseQuery)
+                || (course.schools ?? "").localizedCaseInsensitiveContains(trimmedCourseQuery)
+                || course.className.localizedCaseInsensitiveContains(trimmedCourseQuery)
+        }
+    }
+
+    private var coursePreviewLimit: Int {
+        dynamicTypeSize.isAccessibilitySize ? 3 : 6
+    }
+
+    private var visibleCourses: [ChaoxingCourse] {
+        if isSearchingCourses || showsAllCourses {
+            return filteredCourses
+        }
+        return Array(filteredCourses.prefix(coursePreviewLimit))
     }
 
     private var header: some View {
@@ -227,10 +279,13 @@ struct CourseListView: View {
     private var coursesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                SectionHeader(title: "我的课程", subtitle: app.courses.isEmpty ? nil : "共 \(app.courses.count) 门课程")
+                SectionHeader(title: "我的课程", subtitle: coursesSubtitle)
                 if app.isLoadingCourses {
                     ProgressView().tint(.appOrange)
                 }
+            }
+            if !app.courses.isEmpty {
+                courseSearchField
             }
             if app.courses.isEmpty {
                 if app.isLoadingCourses {
@@ -245,20 +300,76 @@ struct CourseListView: View {
                     )
                     .card()
                 }
+            } else if filteredCourses.isEmpty {
+                EmptyStateView(
+                    icon: "magnifyingglass",
+                    title: "没有找到课程",
+                    message: "换个课程名、老师或班级关键词试试",
+                    actionTitle: "清除搜索",
+                    action: { courseQuery = "" }
+                )
+                .card()
             } else {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 340), spacing: 10)],
-                    spacing: 10
-                ) {
-                    ForEach(app.courses) { course in
+                VStack(spacing: 10) {
+                    ForEach(visibleCourses) { course in
                         NavigationLink(value: Route.courseDetail(course)) {
                             CourseRow(course: course)
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !isSearchingCourses, app.courses.count > coursePreviewLimit {
+                    Button(showsAllCourses ? "收起课程" : "展开全部 \(app.courses.count) 门课程") {
+                        if showsAllCourses {
+                            guard !isCollapsing else { return }
+                            isCollapsing = true
+                            isCollapseRequested = true
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                showsAllCourses = true
+                            }
+                        }
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(isCollapsing)
+                }
             }
         }
+    }
+
+    private var coursesSubtitle: String? {
+        if app.courses.isEmpty { return nil }
+        if isSearchingCourses { return "找到 \(filteredCourses.count) 门课程" }
+        return "共 \(app.courses.count) 门课程"
+    }
+
+    private var courseSearchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("搜索课程、老师或班级", text: $courseQuery)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !courseQuery.isEmpty {
+                Button {
+                    courseQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color.appCard)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+        )
     }
 
     private var footer: some View {
