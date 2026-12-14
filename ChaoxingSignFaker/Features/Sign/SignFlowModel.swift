@@ -47,6 +47,9 @@ final class SignFlowModel {
             self.signer = signer
             let status = try await signer.preSign()
             self.status = status
+            if status == .ready, destination.isEnded {
+                self.status = .expired
+            }
             if let info = try? await signer.getSignInfo(), !info.isEmpty {
                 signInfo = info
                 isFaceRequired = info.intValue("openCheckFaceFlag") == 1

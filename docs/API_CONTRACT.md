@@ -230,6 +230,7 @@ GET https://mobilelearn.chaoxing.com/v2/apis/active/student/activelist?fid=0&sho
 - 只保留 `type == 2 || type == 74` 的活动。
 - 字段：`startTime`、`endTime`、`userStatus`、`otherId`、`isLook`、`type`、`activeType`、`nameOne`、`id`、`status`、`nameFour`。
 - `ext` 取 `data.ext` 的 JSON 字符串，**原样**作为 `preSign` 的 `ext`。
+- 状态判断以 `status` 为准：`status == 1` 为进行中，`status != 1` 为已结束；`userStatus` 不用于“已签到”判断，是否已签以 `preSign` 返回为准。
 
 iOS：`ActivityService.fetchActivities`。多课程并发拉取，结果去重后按开始时间倒序。
 

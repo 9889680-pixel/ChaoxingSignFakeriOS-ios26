@@ -161,21 +161,22 @@ struct ActivityRow: View {
     let activity: SignActivity
     let action: () -> Void
 
-    private var isExpired: Bool {
-        guard let endTime = activity.endTime else { return activity.status != 1 }
+    private var isEnded: Bool {
+        if activity.status != 0 {
+            return activity.status != 1
+        }
+        guard let endTime = activity.endTime else { return false }
         return Int64(Date().timeIntervalSince1970 * 1000) > endTime
     }
 
     private var statusText: String {
-        if activity.isSigned { return "已签到" }
-        if isExpired { return "已结束" }
+        if isEnded { return "已结束" }
         if activity.status == 1 { return "进行中" }
         return "未开始"
     }
 
     private var statusColor: Color {
-        if activity.isSigned { return .appSuccess }
-        if isExpired { return .appDanger }
+        if isEnded { return .appDanger }
         if activity.status == 1 { return .appOrange }
         return .secondary
     }
@@ -195,7 +196,7 @@ struct ActivityRow: View {
                     Text(Format.range(start: activity.startTime, end: activity.endTime))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if let remaining = Format.remaining(end: activity.endTime), !activity.isSigned, !isExpired {
+                    if let remaining = Format.remaining(end: activity.endTime), !isEnded, activity.status == 1 {
                         Text(remaining)
                             .font(.caption2)
                             .foregroundStyle(Color.appTeal)

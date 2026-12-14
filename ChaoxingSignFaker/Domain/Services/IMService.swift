@@ -169,7 +169,9 @@ enum IMService {
             chatId: activity.chatId,
             staticQRCode: nil,
             qrCode: nil,
-            courseName: activity.courseName
+            courseName: activity.courseName,
+            isLate: endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false,
+            isEnded: endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false
         )
     }
 

@@ -94,6 +94,8 @@ enum ActivityService {
         guard kind != .unknown else {
             throw AppError.unsupported("不支持此签到类型")
         }
+        let ended = activity.status != 1
+            || (activity.endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false)
         return SignDestination(
             kind: kind,
             activeId: activity.id,
@@ -107,7 +109,9 @@ enum ActivityService {
             chatId: nil,
             staticQRCode: nil,
             qrCode: nil,
-            courseName: activity.course.courseName
+            courseName: activity.course.courseName,
+            isLate: ended,
+            isEnded: ended
         )
     }
 
@@ -118,9 +122,12 @@ enum ActivityService {
         courseId: Int64
     ) async throws -> SignDestination {
         let data = try await activeInfo(client: client, activeId: activeId)
-        let endTime = data.int64("endTime")
+        let endTime = data.int64("endtime") ?? data.int64("endTime")
         let startTime = data.int64("starttime") ?? data.int64("startTime")
         let rawType = data.intValue("otherId")
+        let status = data.intValue("status")
+        let ended = (status != 0 && status != 1)
+            || (endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false)
         let kind = SignType(rawValue: String(rawType)) ?? .unknown
         guard kind != .unknown else {
             throw AppError.unsupported("不支持此签到类型")
@@ -138,7 +145,9 @@ enum ActivityService {
             chatId: nil,
             staticQRCode: nil,
             qrCode: nil,
-            courseName: nil
+            courseName: nil,
+            isLate: ended,
+            isEnded: ended
         )
     }
 

@@ -19,13 +19,20 @@ struct QRCodeSignView: View {
     @State private var isLiveScanning = false
     @State private var liveFeed = QRPayloadFeed()
     @State private var liveError: String?
+    @State private var preflightStatus: SignActivityStatus?
+    @State private var preflightLoading = false
+    @State private var preflightDone = false
 
     var body: some View {
         @Bindable var coordinator = coordinator
 
         return ScrollView {
             VStack(spacing: 16) {
-                if isPreparing {
+                if preflightLoading {
+                    LoadingStateView(text: "正在检查签到状态").card()
+                } else if let preflightStatus {
+                    SignNotReadyView(status: preflightStatus, onBack: { dismiss() }).card()
+                } else if isPreparing {
                     LoadingStateView(text: "正在解析签到二维码").card()
                 } else if let flow, let activeDestination {
                     content(flow, destination: activeDestination)
@@ -43,16 +50,15 @@ struct QRCodeSignView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    preflightStatus = nil
                     coordinator.isScanning = true
                 } label: {
                     Image(systemName: "qrcode.viewfinder")
                 }
             }
         }
-        .onAppear {
-            if flow == nil {
-                coordinator.isScanning = true
-            }
+        .task {
+            await runPreflight()
         }
         .onChange(of: flow?.session?.finished) { _, finished in
             if finished == true {
@@ -107,6 +113,35 @@ struct QRCodeSignView: View {
                 }
                 try? await Task.sleep(for: .seconds(3))
             }
+        }
+    }
+
+    private func runPreflight() async {
+        guard !preflightDone else { return }
+        preflightDone = true
+        guard let destination else {
+            coordinator.isScanning = true
+            return
+        }
+        guard let client = app.client else {
+            errorMessage = "登录已失效，请重新登录"
+            return
+        }
+        preflightLoading = true
+        do {
+            let signer = ChaoxingSigner(client: client, destination: destination)
+            let status = try await signer.preSign()
+            preflightLoading = false
+            if status == .alreadySigned {
+                preflightStatus = .alreadySigned
+            } else if status == .expired || destination.isEnded {
+                preflightStatus = .expired
+            } else {
+                coordinator.isScanning = true
+            }
+        } catch {
+            preflightLoading = false
+            errorMessage = app.message(for: error)
         }
     }
 
@@ -351,6 +386,7 @@ struct QRCodeSignView: View {
         }
         do {
             let parsed = try SignHelper.parseQRCode(code)
+            preflightStatus = nil
             payload = parsed
             Task { await prepare(parsed) }
         } catch {

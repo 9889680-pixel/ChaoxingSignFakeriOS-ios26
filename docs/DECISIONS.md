@@ -418,6 +418,25 @@
 
 ---
 
+## ADR-025 签到状态以服务端 status/preSign 为准
+
+**背景**：课程列表的 `userStatus` 被误当成“已签到”，二维码活动无论状态都先开相机，`endTime` 又被用来算迟到，导致未签显示已签、所有活动显示疑似迟到。
+
+**决策**：
+
+- 课程列表 `status == 1` 才是进行中；`isLate = status != 1`，对齐上游 `CourseSignActivityColumnCard.kt`。
+- `userStatus` 不参与“已签到”展示，已签状态只在 `preSign` 后由 `SignNotReadyView` 展示。
+- 从课程列表打开二维码活动时先 `preSign` 预检；`alreadySigned`/`expired` 不再打开相机。
+- 二维码扫码得到的 destination 仍按活动时间判断迟到。
+
+**后果**：
+
+- 列表不再猜已签到，也不会因 `endTime` 单位异常全部标迟到。
+- 已签到二维码活动不会先弹取景框。
+- 真实已签状态需要一次 preSign 网络请求，离线时只能显示“进行中”。
+
+---
+
 ## 待决策
 
 | 议题 | 选项 | 需要的输入 |

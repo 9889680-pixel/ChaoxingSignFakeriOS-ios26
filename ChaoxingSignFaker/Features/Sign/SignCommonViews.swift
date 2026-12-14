@@ -21,7 +21,9 @@ struct SignScreenHeader: View {
                 }
             }
             Spacer(minLength: 0)
-            if destination.isLate {
+            if destination.isEnded {
+                Pill(text: "已结束", color: .appDanger, filled: true)
+            } else if destination.isLate {
                 Pill(text: "疑似迟到", color: .appWarning, filled: true)
             }
         }

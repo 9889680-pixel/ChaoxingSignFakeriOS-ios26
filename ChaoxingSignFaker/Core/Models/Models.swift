@@ -81,7 +81,6 @@ struct SignActivity: Codable, Hashable, Identifiable {
     var ext: String
 
     var signType: SignType { SignType(rawValue: otherId) ?? .unknown }
-    var isSigned: Bool { userStatus == 1 || userStatus == 2 || userStatus == 3 || userStatus == 9 }
 }
 
 struct QRCodePayload: Codable, Hashable {
@@ -106,13 +105,10 @@ struct SignDestination: Codable, Hashable, Identifiable {
     var staticQRCode: String?
     var qrCode: QRCodePayload?
     var courseName: String?
+    var isLate: Bool = false
+    var isEnded: Bool = false
 
     var id: String { "\(kind.rawValue)-\(activeId)-\(classId)" }
-
-    var isLate: Bool {
-        guard let endTime else { return false }
-        return Int64(Date().timeIntervalSince1970 * 1000) > endTime
-    }
 }
 
 struct SignOutInfo: Hashable {
