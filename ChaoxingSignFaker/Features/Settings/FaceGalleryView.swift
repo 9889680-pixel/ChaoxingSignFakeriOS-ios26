@@ -20,7 +20,7 @@ struct FaceGalleryView: View {
                     EmptyStateView(
                         icon: "person.crop.square",
                         title: "还没有人脸照片",
-                        message: "保存后，人脸识别签到可以直接复用，无需每次重新选择。最多 5 张。"
+                        message: "保存后，人脸识别签到可以直接复用，无需每次重新选择。最多 \(FaceService.maxImages) 张。"
                     )
                     .card()
                 } else {
@@ -31,7 +31,7 @@ struct FaceGalleryView: View {
                     }
                 }
 
-                if faces.count < 5 {
+                if faces.count < FaceService.maxImages {
                     Button {
                         fetchProfileFace()
                     } label: {

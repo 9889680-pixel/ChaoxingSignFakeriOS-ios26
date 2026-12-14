@@ -44,7 +44,7 @@ struct ShareQRSheet: View {
 
                     if !faces.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            SectionHeader(title: "附带人脸照片", subtitle: "最多 5 张，对方导入后可自动复用")
+                            SectionHeader(title: "附带人脸照片", subtitle: "最多 \(FaceService.maxImages) 张，对方导入后可自动复用")
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
                                 ForEach(faces) { face in
                                     Button {

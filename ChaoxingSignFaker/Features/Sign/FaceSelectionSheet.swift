@@ -40,6 +40,14 @@ struct FaceSelectionSheet: View {
             .background(Color.appPage)
             .navigationTitle("人脸照片")
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                for account in accounts where choices[account.id] == nil {
+                    let phone = account.isSelf ? (app.client?.phoneNumber ?? account.id) : account.id
+                    if let face = app.faces(for: phone).randomElement() {
+                        choices[account.id] = .stored(face.objectId)
+                    }
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }

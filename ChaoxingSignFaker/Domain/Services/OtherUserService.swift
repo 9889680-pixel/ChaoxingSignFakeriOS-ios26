@@ -46,7 +46,7 @@ enum OtherUserService {
 
     static func shareURL(store: StoredData, session: StoredSession, selectedFaceIDs: [String]) -> String {
         let available = store.faceConfigures[session.phoneNumber]?.map(\.objectId) ?? []
-        let faces = Array(Set(selectedFaceIDs)).filter { available.contains($0) }.prefix(5)
+        let faces = Array(Set(selectedFaceIDs)).filter { available.contains($0) }.prefix(FaceService.maxImages)
         var items: [(String, String)] = [
             ("phone", session.phoneNumber),
             ("pwd", session.encryptedPassword),
@@ -174,13 +174,13 @@ enum OtherUserService {
     ) async throws {
         guard !shared.faceObjectIds.isEmpty else { return }
         var existing = store.faceConfigures[shared.phoneNumber] ?? []
-        for objectID in shared.faceObjectIds.prefix(5) {
+        for objectID in shared.faceObjectIds.prefix(FaceService.maxImages) {
             let fileURL = Persistence.faceFileURL(objectID: objectID)
             if existing.contains(where: { $0.objectId == objectID }),
                FileManager.default.fileExists(atPath: fileURL.path) {
                 continue
             }
-            if existing.count >= 5 { break }
+            if existing.count >= FaceService.maxImages { break }
             do {
                 let data = try await FaceService.downloadFaceImage(client: client, objectID: objectID)
                 try data.write(to: fileURL, options: [.atomic])

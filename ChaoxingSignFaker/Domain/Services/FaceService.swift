@@ -1,6 +1,8 @@
 import Foundation
 
 enum FaceService {
+    static let maxImages = 15
+
     static func checkFaceResult(
         client: ChaoxingClient,
         objectID: String,

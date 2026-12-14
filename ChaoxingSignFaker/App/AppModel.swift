@@ -433,6 +433,9 @@ final class AppModel {
             ofItemAtPath: fileURL.path
         )
         var images = data.faceConfigures[phoneNumber] ?? []
+        guard images.contains(where: { $0.objectId == objectID }) || images.count < FaceService.maxImages else {
+            throw AppError.face("最多保存 \(FaceService.maxImages) 张人脸照片")
+        }
         if !images.contains(where: { $0.objectId == objectID }) {
             images.append(FaceImage(objectId: objectID, useCount: 0, isFailureBefore: false))
         }

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 enum SignAttempt: Equatable {
     case success
@@ -103,6 +104,7 @@ final class ChaoxingSigner {
     let destination: SignDestination
     private var signInfoCache: JSONMap?
     private(set) var signEnc2: String?
+    private var faceRestyleCount = 0
 
     init(client: ChaoxingClient, destination: SignDestination, baseSignInfo: JSONMap? = nil) {
         self.client = client
@@ -129,6 +131,7 @@ final class ChaoxingSigner {
     }
 
     func preSign() async throws -> SignActivityStatus {
+        faceRestyleCount = 0
         let result = try await requestPreSign()
         if result.statusCode == 403 {
             try await AuthService.relogin(client: client)
@@ -250,17 +253,108 @@ final class ChaoxingSigner {
     }
 
     func performSign(items: [(String, String)], position: SignLocation?) async throws -> Bool {
-        var attempt = try await sendSign(items: items, position: position)
+        var attempt = try await sendWithFaceRecovery(items: items, position: position)
         if case .faceRetry(let code) = attempt {
             var retryItems = items.filter { $0.0 != "faceFailCode" && $0.0 != "faceFailConfirmed" }
             retryItems.append(("faceFailCode", String(code)))
             retryItems.append(("faceFailConfirmed", "1"))
-            attempt = try await sendSign(items: retryItems, position: position)
+            attempt = try await sendWithFaceRecovery(items: retryItems, position: position)
             if case .faceRetry = attempt {
                 throw AppError.face(code == 2 ? "活体检测失败" : "未通过人脸校验")
             }
         }
         return attempt == .captcha
+    }
+
+    private func sendWithFaceRecovery(items: [(String, String)], position: SignLocation?) async throws -> SignAttempt {
+        do {
+            return try await sendSign(items: items, position: position)
+        } catch AppError.antiCheatFace {
+            guard faceRestyleCount == 0,
+                  let restyledItems = try await restyledFaceItems(items) else {
+                throw AppError.antiCheatFace
+            }
+            faceRestyleCount += 1
+            return try await sendSign(items: restyledItems, position: position)
+        }
+    }
+
+    private func restyledFaceItems(_ items: [(String, String)]) async throws -> [(String, String)]? {
+        guard let oldObjectID = items.first(where: { $0.0 == "currentFaceId" })?.1,
+              !oldObjectID.isEmpty else {
+            return nil
+        }
+        let data: Data
+        let localURL = Persistence.faceFileURL(objectID: oldObjectID)
+        if let local = try? Data(contentsOf: localURL), !local.isEmpty {
+            data = local
+        } else {
+            data = try await FaceService.downloadFaceImage(client: client, objectID: oldObjectID)
+        }
+        guard let source = UIImage(data: data) else {
+            throw AppError.face("人脸照片读取失败，请重新选择")
+        }
+        let stylized = ImageProcessing.stylize(source)
+        guard let jpeg = ImageProcessing.faceImageData(stylized) else {
+            throw AppError.face("人脸照片处理失败，请重新选择")
+        }
+        let newObjectID = try await CloudService.upload(client: client, imageData: jpeg)
+        let (enc, code) = try await FaceService.checkFaceResult(
+            client: client,
+            objectID: newObjectID,
+            activeId: activeId,
+            referer: preSignOriginURL().absoluteString
+        )
+        var result: [(String, String)] = []
+        var hasFaceID = false
+        var hasFaceEnc = false
+        var hasFaceCode = false
+        var hasFaceConfirmed = false
+        var hasCFP = false
+        for item in items {
+            switch item.0 {
+            case "currentFaceId":
+                result.append((item.0, newObjectID))
+                hasFaceID = true
+            case "faceEnc":
+                result.append((item.0, enc))
+                hasFaceEnc = true
+            case "faceCode":
+                if let code, !code.isEmpty {
+                    result.append((item.0, code))
+                }
+                hasFaceCode = true
+            case "faceFailConfirmed":
+                result.append((item.0, "0"))
+                hasFaceConfirmed = true
+            case "faceFailCode":
+                continue
+            case "ifCFP":
+                result.append(item)
+                hasCFP = true
+            default:
+                result.append(item)
+            }
+        }
+        if !hasFaceID {
+            result.append(("currentFaceId", newObjectID))
+        }
+        if !hasCFP {
+            result.append(("ifCFP", "0"))
+        }
+        if !result.contains(where: { $0.0 == "courseId" }) {
+            result.append(("courseId", String(courseId)))
+        }
+        if !hasFaceEnc {
+            result.append(("faceEnc", enc))
+        }
+        if !hasFaceCode, let code, !code.isEmpty {
+            result.append(("faceCode", code))
+        }
+        if !hasFaceConfirmed {
+            result.append(("faceFailConfirmed", "0"))
+        }
+        return result
     }
 
     private func sendSign(items: [(String, String)], position: SignLocation?) async throws -> SignAttempt {
@@ -300,6 +394,9 @@ final class ChaoxingSigner {
             signEnc2 = text.hasPrefix("validate_") ? String(text.dropFirst("validate_".count)).nilIfEmpty : nil
             return .captcha
         }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines) == "签到环境异常，请重新进入签到页" {
+            throw AppError.antiCheatFace
+        }
         if text.hasPrefix("faceFail_") {
             guard let code = Int(text.dropFirst("faceFail_".count)) else {
                 throw AppError.face("未通过人脸校验")
@@ -330,7 +427,9 @@ final class ChaoxingSigner {
             referer: preSignOriginURL().absoluteString
         )
         items.append(("faceEnc", enc))
-        items.append(("faceCode", code ?? ""))
+        if let code, !code.isEmpty {
+            items.append(("faceCode", code))
+        }
         items.append(("faceFailConfirmed", "0"))
     }
 

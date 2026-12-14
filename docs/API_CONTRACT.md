@@ -545,6 +545,7 @@ iOS：`signPassword/checkPasswordCode`、`PasswordSignView`。
 | `checkFace_<enc2>` | 需要人脸复核 | 设置 `signEnc2`，抛出通用错误 |
 | `[face]<msg>` | 人脸拒绝 | `.face(msg)` |
 | `faceFail_<n>` | 活体/人脸失败 | 自动带 `faceFailCode=n&faceFailConfirmed=1` 重试一次 |
+| `签到环境异常，请重新进入签到页` | 人脸照片重复（内容相似） | 重新裁剪/旋转/压缩并上传，再算 `faceEnc`/`faceCode` 重试一次；仍失败提示换照片 |
 | `errorLocation_<米>` | 位置超范围 | `.wrongPosition`，并收紧抖动 |
 | `fail-need-qrcode` | 缺少 enc | 通用错误（提示重新扫码） |
 | `签到失败，请重新扫描。` | 二维码过期 | `.qrExpired` |
@@ -616,7 +617,9 @@ Referer: <preSign URL>
 2. 对 `LiveDetectionStatus/collectStatus/currentFaceId/cxtime/cxcid` 按 key 排序拼接 `key+value`，末尾追加 `sc`。
 3. `signToken = md5(raw)`，并把 `cxcid`、`signToken` 写入 `faceResult`。
 
-响应 `enc` 必填，`code` 可选。签到参数追加 `currentFaceId`、`ifCFP=0`、`faceEnc`、`faceCode`、`faceFailConfirmed=0`。
+请求带 `Referer` 为回源 preSign 地址。响应 `enc` 必填，`code` 可选。签到参数追加 `currentFaceId`、`ifCFP=0`、`faceEnc`，`faceCode` 非空才带，`faceFailConfirmed=0`。
+
+若返回 `签到环境异常，请重新进入签到页`，说明人脸照片内容重复触发了风控。客户端把选中的照片重新裁剪/旋转/压缩、上传拿到新 objectId，重新请求 `check-face-result`，替换签到表单后重试一次。
 
 ### 9.2 人脸照片
 
@@ -629,7 +632,7 @@ GET https://mobilelearn.chaoxing.com/v2/apis/sign/collectionfilephotoEnc?DB_STRA
 → data.oldObjectId
 ```
 
-- 每个账号最多 5 张，记录 `useCount` / `isFailureBefore`。
+- 每个账号最多 15 张，记录 `useCount` / `isFailureBefore`。
 
 iOS：`FaceService`、`FaceGalleryView`、`SignFlowModel.faceObjectID`。`signToken` 已实现：`Crypto.decryptClientID` 用 `BigUInt` 做 RSA 公钥运算，`FaceService` 按同样的 key 排序拼接并写入 `cxcid`/`signToken`。已用合成 RSA 密钥验证，真实账号尚未回归。
 
@@ -646,7 +649,7 @@ http://cdn.aquamarine5.fun/?phone=<phone>&pwd=<encryptedPassword>&name=<name>&fa
 ```
 
 - `pwd` 是学习通传输加密后的密码（可逆）。
-- `face` 最多 5 个 objectId。
+- `face` 最多 15 个 objectId。
 - `dc`/`uid`/`dm` 用于绑定分享者的设备身份。
 - 无版本号、无签名。
 
@@ -664,7 +667,7 @@ iOS：`OtherUserService.shareURL`（补全 `dc/uid/dm`），`ShareQRSheet`。
 4. 否则用 `pwd` 登录，抓取用户信息和新 Cookie：
    - 已存在 → 更新密码 → `EXISTED_BUT_UPDATE_PASSWORD`
    - 不存在 → 新增 → `SUCCESS`
-5. 人脸从 `p.cldisk.com` 下载，最多 5 张。
+5. 人脸从 `p.cldisk.com` 下载，最多 15 张。
 
 iOS：`OtherUserService.save`。深链支持 `cxsignfaker://import?...`。
 

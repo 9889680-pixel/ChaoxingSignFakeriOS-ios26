@@ -15,6 +15,7 @@ enum AppError: LocalizedError {
     case qrExpired
     case signEnded
     case face(String)
+    case antiCheatFace
     case captcha(String)
     case unsupported(String)
     case cancelled
@@ -46,6 +47,7 @@ enum AppError: LocalizedError {
         case .qrExpired: return "二维码已过期"
         case .signEnded: return "迟到或签到已结束"
         case .face(let message): return message
+        case .antiCheatFace: return "人脸照片被判定重复，已尝试换图重试；仍失败请换一张照片"
         case .captcha(let message): return message
         case .unsupported(let message): return message
         case .cancelled: return "已取消"
