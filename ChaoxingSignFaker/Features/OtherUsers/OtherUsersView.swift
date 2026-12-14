@@ -167,7 +167,7 @@ struct OtherUsersView: View {
             } label: {
                 HStack {
                     Image(systemName: "link.badge.plus")
-                    Text("粘贴或添加导入链接")
+                    Text("添加或粘贴导入链接")
                 }
             }
             .buttonStyle(SecondaryButtonStyle())
