@@ -130,7 +130,7 @@ jobs:
           if [ -f "$DYSM" ]; then
             ASSETS=("$IPA" "$DYSM" "$SHA")
           fi
-          BODY="未签名 IPA，请使用自己的证书签名后安装（AltStore / TrollStore / Sideloadly）；签名前无法在普通设备上直接安装"
+          BODY="未签名 IPA，请使用自己的证书签名后安装（AltStore / TrollStore / Sideloadly）；签名前无法在普通设备上直接安装。设置页可检查 GitHub Release 更新并跳转下载。"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${ASSETS[@]}" --clobber
             if [ "$PRERELEASE" = "true" ]; then

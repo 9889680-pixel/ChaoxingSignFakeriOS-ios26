@@ -25,6 +25,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(spacing: 16) {
                 signPreferences
+                forceSignCard
                 appearanceCard
                 clientCard
                 statisticsCard
@@ -59,21 +60,6 @@ struct SettingsView: View {
     private var signPreferences: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "签到偏好")
-            Toggle(isOn: Binding(
-                get: { app.alwaysForceSign },
-                set: { value in app.updatePreferences { $0.alwaysForceSign = value } }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("跳过签到前检查")
-                        .font(.subheadline.weight(.medium))
-                    Text("强制为代签用户提交，可能覆盖重复签到判断，请谨慎开启。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .tint(.appOrange)
-
-            Divider()
 
             NavigationLink {
                 FavoriteLocationsView()
@@ -90,6 +76,25 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+        .card()
+    }
+
+    private var forceSignCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: Binding(
+                get: { app.alwaysForceSign },
+                set: { value in app.updatePreferences { $0.alwaysForceSign = value } }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("跳过签到前检查")
+                        .font(.subheadline.weight(.medium))
+                    Text("强制为代签用户提交，可能覆盖重复签到判断，请谨慎开启。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .tint(.appOrange)
         }
         .card()
     }
@@ -235,13 +240,6 @@ struct SettingsView: View {
     private var aboutCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "关于")
-            HStack {
-                Text("版本")
-                Spacer()
-                Text("\(AppInfo.version) (\(AppInfo.build))")
-                    .foregroundStyle(.secondary)
-            }
-            .font(.footnote)
 
             NavigationLink {
                 UpdateView()
