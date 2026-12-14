@@ -69,7 +69,7 @@ xcodebuild \
   build
 ```
 
-接口、迁移和测试文档在 [docs](docs/)，提交前看 [CONTRIBUTING.md](CONTRIBUTING.md)
+协议文档在 [docs/API_CONTRACT.md](docs/API_CONTRACT.md)，提交前看 [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 许可证
 
