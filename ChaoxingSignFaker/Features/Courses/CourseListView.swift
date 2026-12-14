@@ -262,11 +262,13 @@ struct CourseRow: View {
                 Text(course.courseName)
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .lineLimit(2)
+                    .truncationMode(.tail)
                     .multilineTextAlignment(.leading)
                 Text(course.teacherName ?? course.schools ?? "学习通课程")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
                 if course.isCloneSession {
                     Pill(text: "克隆会话", color: .appPurple)
                 }

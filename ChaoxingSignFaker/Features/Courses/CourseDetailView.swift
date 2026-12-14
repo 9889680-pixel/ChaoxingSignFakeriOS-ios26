@@ -61,13 +61,18 @@ struct CourseDetailView: View {
                 Text(course.courseName)
                     .font(.system(.headline, design: .rounded).weight(.bold))
                     .lineLimit(2)
+                    .truncationMode(.tail)
                 Text(course.teacherName ?? "未知教师")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
                 if let schools = course.schools, !schools.isEmpty {
                     Text(schools)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .truncationMode(.tail)
                 }
             }
             Spacer(minLength: 0)
