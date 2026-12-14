@@ -32,7 +32,7 @@
 
 这些 harness 位于临时目录，未提交为 XCTest。进入 M5 后应固化为测试 target。
 
-### 2.2 Mock Server 设计（M5）
+### 2.2 Mock Server 设计
 
 本地 Python/Node 服务，按以下路径返回固定 JSON/HTML：
 

@@ -119,6 +119,17 @@ Cookie 没有用 `HTTPCookieStorage`。Android 的 CookieJar 是两层：登录�
 
 没有接友盟、Sentry 或排行榜。本地签到次数只存在本机。
 
+## 协议回归
+
+仓库里带了本地 mock server 和一个协议 harness，不依赖学习通账号：
+
+```bash
+./Tools/ProtocolHarness/run.sh
+MOCK_CAPTCHA=1 ./Tools/ProtocolHarness/run.sh
+```
+
+它会走真实的 `AuthService`、`CourseService`、`ActivityService`、`ChaoxingSigner`、`CaptchaService`，覆盖登录、课程、活动、五类签到和验证码回填。mock server 会校验签到请求的关键字段。说明见 [Tools/README.md](Tools/README.md)。
+
 ## 数据
 
 会话、Cookie 和加密后的密码在 `Application Support/ChaoxingSignFaker/store.json`，人脸照片在同目录的 `face_images`。文件设置了 `.complete` 保护，并且排除 iCloud 备份。业务数据没有写 `UserDefaults`。
@@ -137,7 +148,7 @@ App Store 审核和 AGPL 许可证都有不确定性。真要分发，建议先�
 
 ## 验证情况
 
-已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过，iPhone 与 iPad 均跑过演示数据；iPhone 12 Pro 真机相机扫码测试通过。
+已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过，iPhone 与 iPad 均跑过演示数据；iPhone 12 Pro 真机相机扫码测试通过；本地 mock server 协议 harness 五类签到与验证码模式均 5/5 通过。
 
 没有验证的：真实账号的完整签到、真机定位 / 相册、多账号连续签到、连续扫码的长时间取景与二维码刷新、真实账号带 `clientId` 的人脸签到、IM。
 

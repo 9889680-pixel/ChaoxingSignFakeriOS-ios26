@@ -46,3 +46,7 @@ fastlane/test_output/
 *.log
 *.tmp
 *.temp
+
+# Python tooling
+__pycache__/
+*.pyc

@@ -47,10 +47,16 @@ actor HTTPClient {
     private let session: URLSession
     private let jar: CookieJar
     private var defaultHeaders: [String: String]
+    private let mockBaseURL: URL?
 
     init(jar: CookieJar, defaultHeaders: [String: String]) {
         self.jar = jar
         self.defaultHeaders = defaultHeaders
+        #if DEBUG
+        self.mockBaseURL = ProcessInfo.processInfo.environment["CSF_MOCK_BASE_URL"].flatMap(URL.init(string:))
+        #else
+        self.mockBaseURL = nil
+        #endif
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
@@ -71,8 +77,9 @@ actor HTTPClient {
         var redirects = 0
 
         while true {
+            let effectiveURL = mockURL(for: url)
             var urlRequest = URLRequest(
-                url: url,
+                url: effectiveURL,
                 cachePolicy: .reloadIgnoringLocalCacheData,
                 timeoutInterval: request.timeout
             )
@@ -86,7 +93,7 @@ actor HTTPClient {
             for (key, value) in headers {
                 urlRequest.setValue(value, forHTTPHeaderField: key)
             }
-            let cookieHeader = jar.cookieHeader(for: url)
+            let cookieHeader = jar.cookieHeader(for: effectiveURL)
             if !cookieHeader.isEmpty {
                 urlRequest.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
             }
@@ -102,13 +109,13 @@ actor HTTPClient {
             guard let http = response as? HTTPURLResponse else {
                 throw AppError.network("网络响应异常")
             }
-            let cookies = SetCookieParser.cookies(from: http, url: url)
+            let cookies = SetCookieParser.cookies(from: http, url: effectiveURL)
             jar.save(url: url, cookies: cookies)
 
             if let location = http.value(forHTTPHeaderField: "Location"),
                [301, 302, 303, 307, 308].contains(http.statusCode),
                redirects < 10,
-               let nextURL = URL(string: location, relativeTo: url)?.absoluteURL {
+               let nextURL = URL(string: location, relativeTo: effectiveURL)?.absoluteURL {
                 redirects += 1
                 if http.statusCode == 303 || ((http.statusCode == 301 || http.statusCode == 302) && method == "POST") {
                     method = "GET"
@@ -131,6 +138,23 @@ actor HTTPClient {
 
     func cookies() -> [StoredCookie] {
         jar.snapshot()
+    }
+
+    private func mockURL(for url: URL) -> URL {
+        guard let base = mockBaseURL,
+              url.host != base.host || url.port != base.port || url.scheme != base.scheme else {
+            return url
+        }
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        components?.scheme = base.scheme
+        components?.host = base.host
+        components?.port = base.port
+        let prefix = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
+        if !prefix.isEmpty {
+            let path = components?.path ?? ""
+            components?.path = prefix + path
+        }
+        return components?.url ?? url
     }
 
     func updateFID(_ fid: Int) {
