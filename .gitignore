@@ -50,3 +50,6 @@ fastlane/test_output/
 # Python tooling
 __pycache__/
 *.pyc
+
+# Local development tools
+Tools/

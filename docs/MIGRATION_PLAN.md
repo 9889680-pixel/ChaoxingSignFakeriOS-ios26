@@ -365,8 +365,8 @@ analysisUUID
 
 | 层 | 内容 | 现状 |
 | --- | --- | --- |
-| 协议契约测试 | 用固定输入断言 URL / form 字段顺序 / 加密结果 / 错误映射 | 已用 macOS harness 验证 AES、RSA、UA、Cookie、重定向；`Tools/ProtocolHarness` 已覆盖服务层协议 |
-| Mock Server | 登录/课程/活动/preSign/sign/验证码 全链路假响应 | ✅ `Tools/MockServer` |
+| 协议契约测试 | 用固定输入断言 URL / form 字段顺序 / 加密结果 / 错误映射 | 已用本地 harness 验证 AES、RSA、UA、Cookie、重定向；工具不入仓 |
+| Mock Server | 登录/课程/活动/preSign/sign/验证码 全链路假响应 | 本地维护，不入仓 |
 | 真机集成 | 位置、相机、相册、人脸、多账号 | 需要真实学习通测试账号 |
 | 回归清单 | 见 `QA_PLAN.md` | 已列 |
 

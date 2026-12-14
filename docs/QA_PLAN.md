@@ -30,7 +30,7 @@
 | Cookie 302 捕获、回传、POST→GET | 通过（本地 mock server） |
 | JSON 字段类型宽容 | 通过（NSNumber/String 混用） |
 
-这些 harness 位于临时目录，未提交为 XCTest。进入 M5 后应固化为测试 target。
+这些 harness 位于维护者本地，不随仓库分发，也未提交为 XCTest。
 
 ### 2.2 Mock Server 设计
 

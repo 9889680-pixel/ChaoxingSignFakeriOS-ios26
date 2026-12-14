@@ -21,14 +21,9 @@ xcodebuild \
 
 ## 本地验证
 
-没有真实账号时，用本地 mock server 跑服务层协议：
+没有真实账号时，只能在模拟器手动验收；协议回归工具由维护者本地使用，不随仓库分发。
 
-```bash
-./Tools/ProtocolHarness/run.sh
-MOCK_CAPTCHA=1 ./Tools/ProtocolHarness/run.sh
-```
-
-界面只能在真实登录后验收；模拟器扫码页可手动输入二维码内容，位置页可直接点地图选点。
+模拟器扫码页可手动输入二维码内容，位置页可直接点地图选点。
 
 ## 提交前检查
 
@@ -53,5 +48,5 @@ MOCK_CAPTCHA=1 ./Tools/ProtocolHarness/run.sh
 
 1. 改动解决的问题；
 2. 涉及的协议/接口；
-3. 验证方式（模拟器、真机、mock server）；
+3. 验证方式（模拟器、真机或本地工具）；
 4. 是否影响已有的签到类型或代签数据。

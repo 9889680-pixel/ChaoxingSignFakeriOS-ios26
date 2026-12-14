@@ -48,13 +48,6 @@ xcodebuild \
   build
 ```
 
-协议回归不需要真实账号：
-
-```bash
-./Tools/ProtocolHarness/run.sh
-MOCK_CAPTCHA=1 ./Tools/ProtocolHarness/run.sh
-```
-
 接口、迁移和测试文档在 [docs](docs/)，提交前看 [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 许可证
