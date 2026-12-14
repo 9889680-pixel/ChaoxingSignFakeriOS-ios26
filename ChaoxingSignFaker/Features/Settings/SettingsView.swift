@@ -243,6 +243,13 @@ struct SettingsView: View {
             }
             .font(.footnote)
 
+            NavigationLink {
+                UpdateView()
+            } label: {
+                settingsRow(icon: "arrow.triangle.2.circlepath", color: Color(uiColor: .secondaryLabel), title: "检查更新", detail: "当前 \(AppInfo.version)")
+            }
+            .buttonStyle(.plain)
+
             Link(destination: URL(string: "https://github.com/whohhnb/ChaoxingSignFakeriOS")!) {
                 settingsRow(icon: "chevron.left.forwardslash.chevron.right", color: Color(uiColor: .secondaryLabel), title: "源代码", detail: "本项目")
             }
