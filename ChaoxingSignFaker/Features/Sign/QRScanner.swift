@@ -3,11 +3,13 @@ import SwiftUI
 import UIKit
 
 struct QRScannerView: UIViewControllerRepresentable {
+    var isContinuous: Bool = false
     var onCode: (String) -> Void
     var onFailure: (String) -> Void
 
     func makeUIViewController(context: Context) -> ScannerViewController {
         let controller = ScannerViewController()
+        controller.isContinuous = isContinuous
         controller.onCode = onCode
         controller.onFailure = onFailure
         return controller
@@ -24,6 +26,9 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var hasDelivered = false
     private let sessionQueue = DispatchQueue(label: "cxsignfaker.qr.session")
+    var isContinuous = false
+    private var lastValue: String?
+    private var lastValueTime = Date.distantPast
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -116,9 +121,19 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         didOutput metadataObjects: [AVMetadataObject],
         from connection: AVCaptureConnection
     ) {
-        guard !hasDelivered,
-              let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
+        guard let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
               let value = object.stringValue else { return }
+        if isContinuous {
+            let now = Date()
+            if value == lastValue, now.timeIntervalSince(lastValueTime) < 0.8 {
+                return
+            }
+            lastValue = value
+            lastValueTime = now
+            onCode?(value)
+            return
+        }
+        guard !hasDelivered else { return }
         hasDelivered = true
         sessionQueue.async { [weak self] in
             self?.session.stopRunning()

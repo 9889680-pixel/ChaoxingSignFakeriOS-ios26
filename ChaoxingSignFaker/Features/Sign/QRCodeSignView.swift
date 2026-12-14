@@ -16,6 +16,9 @@ struct QRCodeSignView: View {
     @State private var showFaceSheet = false
     @State private var locationService = LocationService()
     @State private var errorMessage: String?
+    @State private var isLiveScanning = false
+    @State private var liveFeed = QRPayloadFeed()
+    @State private var liveError: String?
 
     var body: some View {
         @Bindable var coordinator = coordinator
@@ -49,6 +52,12 @@ struct QRCodeSignView: View {
         .onAppear {
             if flow == nil {
                 coordinator.isScanning = true
+            }
+        }
+        .onChange(of: flow?.session?.finished) { _, finished in
+            if finished == true {
+                isLiveScanning = false
+                qrExpired = false
             }
         }
         .onChange(of: locationService.updateToken) { _, _ in
@@ -134,7 +143,10 @@ struct QRCodeSignView: View {
     @ViewBuilder
     private func content(_ flow: SignFlowModel, destination: SignDestination) -> some View {
         SignScreenHeader(destination: destination, subtitle: "二维码签到")
-        if qrExpired {
+        if isLiveScanning {
+            liveScannerCard
+        }
+        if qrExpired && !isLiveScanning {
             VStack(spacing: 10) {
                 Label("二维码已过期", systemImage: "qrcode.viewfinder")
                     .font(.subheadline.weight(.semibold))
@@ -210,10 +222,25 @@ struct QRCodeSignView: View {
 
             SignPrimaryAction(
                 title: flow.session?.allSucceeded == true ? "全部账号已签到" : "为 \(flow.selection.count) 个账号签到",
-                isEnabled: payload != nil && !flow.selection.isEmpty,
+                isEnabled: payload != nil && !flow.selection.isEmpty && !isLiveScanning,
                 isLoading: flow.session?.isSigning ?? false
             ) {
                 start(flow, destination: destination)
+            }
+
+            if payload?.isStatic == false, !isLiveScanning, flow.session?.allSucceeded != true {
+                Button("连续签到（保持取景）") {
+                    startContinuous(flow, destination: destination)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(flow.session?.isSigning == true || flow.selection.isEmpty)
+            }
+
+            if isLiveScanning {
+                Button("停止连续签到") {
+                    stopContinuous(flow)
+                }
+                .buttonStyle(SecondaryButtonStyle())
             }
 
             if flow.session?.allSucceeded == true {
@@ -221,6 +248,75 @@ struct QRCodeSignView: View {
                     .buttonStyle(SecondaryButtonStyle())
             }
         }
+    }
+
+    private var liveScannerCard: some View {
+        VStack(spacing: 8) {
+            QRScannerView(
+                isContinuous: true,
+                onCode: handleLiveCode,
+                onFailure: { message in liveError = message }
+            )
+            .frame(height: 240)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            Text("保持取景。老师刷新二维码后，会自动使用新码继续剩余账号。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            if let liveError {
+                Text(liveError)
+                    .font(.caption)
+                    .foregroundStyle(Color.appDanger)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .card(padding: 10)
+    }
+
+    private func startContinuous(_ flow: SignFlowModel, destination: SignDestination) {
+        guard let payload, !payload.isStatic else { return }
+        if flow.needsFaceSelection {
+            showFaceSheet = true
+            return
+        }
+        guard !flow.selection.isEmpty else {
+            app.toast = ToastMessage(text: "请至少选择一个账号", isError: true)
+            return
+        }
+        liveFeed.reset(payload)
+        liveError = nil
+        qrExpired = false
+        isLiveScanning = true
+        flow.session?.qrPayloadProvider = { expired in
+            await liveFeed.waitForFresh(excluding: expired?.enc)
+        }
+        flow.startSign { account, client in
+            let faceID = try await flow.faceObjectID(for: account, client: client)
+            return SignPayload(
+                location: flow.location,
+                faceObjectID: faceID,
+                qrPayload: liveFeed.latest ?? payload
+            )
+        }
+    }
+
+    private func stopContinuous(_ flow: SignFlowModel) {
+        liveFeed.cancel()
+        flow.session?.cancel()
+        isLiveScanning = false
+    }
+
+    private func handleLiveCode(_ code: String) {
+        guard let parsed = try? SignHelper.parseQRCode(code) else {
+            liveError = "二维码解析失败"
+            return
+        }
+        liveError = nil
+        payload = parsed
+        qrExpired = false
+        liveFeed.push(parsed)
     }
 
     private func handleScannedCode(_ code: String) {
@@ -334,7 +430,7 @@ struct QRCodeSignView: View {
         let holder = QRPayloadHolder(payload: payload)
         coordinator.holder = holder
         if !payload.isStatic {
-            flow.session?.qrPayloadProvider = { await coordinator.requestFresh() }
+            flow.session?.qrPayloadProvider = { _ in await coordinator.requestFresh() }
         }
         flow.startSign { account, client in
             let faceID = try await flow.faceObjectID(for: account, client: client)
@@ -383,6 +479,52 @@ final class QRScanCoordinator {
         self.continuation = nil
         isScanning = false
         continuation?.resume(returning: nil)
+    }
+}
+
+@MainActor
+@Observable
+final class QRPayloadFeed {
+    private(set) var latest: QRCodePayload?
+    private var blocked: Set<String> = []
+    private var waiters: [CheckedContinuation<QRCodePayload?, Never>] = []
+
+    func reset(_ payload: QRCodePayload) {
+        cancel()
+        latest = payload
+        blocked = []
+    }
+
+    func push(_ payload: QRCodePayload) {
+        if let enc = payload.enc {
+            guard !blocked.contains(enc), latest?.enc != enc else { return }
+        }
+        latest = payload
+        resumeWaiters()
+    }
+
+    func waitForFresh(excluding enc: String?) async -> QRCodePayload? {
+        if let enc {
+            blocked.insert(enc)
+        }
+        if let latest, latest.enc != enc {
+            return latest
+        }
+        return await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func cancel() {
+        let pending = waiters
+        waiters.removeAll()
+        pending.forEach { $0.resume(returning: nil) }
+    }
+
+    private func resumeWaiters() {
+        let pending = waiters
+        waiters.removeAll()
+        pending.forEach { $0.resume(returning: latest) }
     }
 }
 

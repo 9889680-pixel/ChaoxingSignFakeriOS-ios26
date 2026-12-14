@@ -9,7 +9,7 @@ final class SignSession {
     var captcha: CaptchaPrompt?
     var summary: String?
     var finished = false
-    var qrPayloadProvider: (@MainActor () async -> QRCodePayload?)?
+    var qrPayloadProvider: (@MainActor (QRCodePayload?) async -> QRCodePayload?)?
 
     private unowned let app: AppModel
     let destination: SignDestination
@@ -155,7 +155,7 @@ final class SignSession {
             } catch AppError.qrExpired where destination.kind == .qrCode && payload.qrPayload?.isStatic == false {
                 guard let provider = qrPayloadProvider else { throw AppError.qrExpired }
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let fresh = await provider() else { throw AppError.qrExpired }
+                guard let fresh = await provider(payload.qrPayload) else { throw AppError.qrExpired }
                 payload.qrPayload = fresh
             }
         }
