@@ -30,6 +30,7 @@ final class AppModel {
         var loaded = Persistence.load()
         let hadInlineSecrets = KeychainStore.hasInlineSecrets(loaded)
         let migrated = KeychainStore.hydrate(&loaded)
+        Persistence.migrateLegacyFaceFiles()
         data = loaded
         clientInfo = ClientInfo.resolve(
             userAgent: loaded.preferences.customizedUserAgent,
@@ -505,12 +506,9 @@ final class AppModel {
     }
 
     func saveFaceImage(phoneNumber: String, data imageData: Data, objectID: String) throws {
-        let fileURL = Persistence.faceFileURL(objectID: objectID)
-        try imageData.write(to: fileURL, options: [.atomic])
-        try? FileManager.default.setAttributes(
-            [.protectionKey: FileProtectionType.complete],
-            ofItemAtPath: fileURL.path
-        )
+        guard Persistence.saveFaceData(imageData, objectID: objectID) else {
+            throw AppError.face("人脸照片保存失败")
+        }
         var images = data.faceConfigures[phoneNumber] ?? []
         guard images.contains(where: { $0.objectId == objectID }) || images.count < FaceService.maxImages else {
             throw AppError.face("最多保存 \(FaceService.maxImages) 张人脸照片")
@@ -525,7 +523,7 @@ final class AppModel {
     func deleteFaceImage(phoneNumber: String, objectID: String) {
         if let index = data.faceConfigures[phoneNumber]?.firstIndex(where: { $0.objectId == objectID }) {
             data.faceConfigures[phoneNumber]?.remove(at: index)
-            try? FileManager.default.removeItem(at: Persistence.faceFileURL(objectID: objectID))
+            Persistence.deleteFaceFile(objectID: objectID)
             save()
         }
     }

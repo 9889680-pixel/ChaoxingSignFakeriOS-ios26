@@ -285,8 +285,7 @@ final class ChaoxingSigner {
             return nil
         }
         let data: Data
-        let localURL = Persistence.faceFileURL(objectID: oldObjectID)
-        if let local = try? Data(contentsOf: localURL), !local.isEmpty {
+        if let local = Persistence.loadFaceData(objectID: oldObjectID), !local.isEmpty {
             data = local
         } else {
             data = try await FaceService.downloadFaceImage(client: client, objectID: oldObjectID)

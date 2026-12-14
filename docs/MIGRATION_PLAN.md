@@ -299,7 +299,7 @@ analysisUUID
 
 - 加密密码与 Cookie 已迁移到 Keychain，使用 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步；`store.json` 只保留账号元数据与配置，并用 Keychain 中的 256-bit 密钥 AES-GCM 加密。
 - 启动时会把旧版文件里的凭据迁移到 Keychain，然后清空文件字段。
-- 人脸照片仍在 `face_images`，文件保护 `.complete`，目录排除备份。
+- 人脸照片在 `face_images`，使用同一 Keychain 密钥逐张 AES-GCM 加密；旧 JPEG 启动时迁移；文件保护 `.complete`，目录排除备份。
 - 不写系统日志；错误信息不回显敏感参数。
 - 分享 URL 仍是完整凭据（与 Android 相同），UI 明确警告。
 

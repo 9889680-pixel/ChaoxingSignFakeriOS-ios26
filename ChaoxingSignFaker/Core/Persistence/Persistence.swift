@@ -3,6 +3,7 @@ import CryptoKit
 
 enum Persistence {
     private static let magic = Data([0x43, 0x53, 0x46, 0x31, 0x0A])
+    private static let faceMagic = Data([0x43, 0x53, 0x46, 0x46, 0x31, 0x0A])
 
     static var directoryURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -21,7 +22,7 @@ enum Persistence {
             let raw = try Data(contentsOf: fileURL)
             let plaintext: Data
             if raw.starts(with: magic) {
-                guard let decrypted = decrypt(raw) else {
+                guard let decrypted = decrypt(raw, magic: magic) else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
                 plaintext = decrypted
@@ -59,7 +60,7 @@ enum Persistence {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             let data = try encoder.encode(store)
-            guard let encrypted = encrypt(data) else { return }
+            guard let encrypted = encrypt(data, magic: magic) else { return }
             try encrypted.write(to: fileURL, options: [.atomic])
             #if os(iOS)
             try? FileManager.default.setAttributes(
@@ -74,7 +75,63 @@ enum Persistence {
         }
     }
 
-    private static func encrypt(_ data: Data) -> Data? {
+    static func faceFileExists(objectID: String) -> Bool {
+        FileManager.default.fileExists(atPath: faceFileURL(objectID: objectID).path)
+    }
+
+    static func loadFaceData(objectID: String) -> Data? {
+        let url = faceFileURL(objectID: objectID)
+        guard let raw = try? Data(contentsOf: url) else { return nil }
+        if raw.starts(with: faceMagic) {
+            return decrypt(raw, magic: faceMagic)
+        }
+        if let encrypted = encrypt(raw, magic: faceMagic),
+           (try? encrypted.write(to: url, options: [.atomic])) != nil {
+            #if os(iOS)
+            try? FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.complete],
+                ofItemAtPath: url.path
+            )
+            #endif
+        }
+        return raw
+    }
+
+    static func saveFaceData(_ data: Data, objectID: String) -> Bool {
+        let url = faceFileURL(objectID: objectID)
+        guard let encrypted = encrypt(data, magic: faceMagic) else { return false }
+        do {
+            try encrypted.write(to: url, options: [.atomic])
+            #if os(iOS)
+            try? FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.complete],
+                ofItemAtPath: url.path
+            )
+            #endif
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func deleteFaceFile(objectID: String) {
+        try? FileManager.default.removeItem(at: faceFileURL(objectID: objectID))
+    }
+
+    static func migrateLegacyFaceFiles() {
+        let directory = faceDirectory()
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for file in files where file.pathExtension.lowercased() == "jpg" {
+            _ = loadFaceData(objectID: file.deletingPathExtension().lastPathComponent)
+        }
+    }
+
+    private static func encrypt(_ data: Data, magic: Data) -> Data? {
         guard let keyData = KeychainStore.storeKey() else { return nil }
         let key = SymmetricKey(data: keyData)
         guard let sealed = try? AES.GCM.seal(data, using: key),
@@ -84,7 +141,7 @@ enum Persistence {
         return magic + combined
     }
 
-    private static func decrypt(_ data: Data) -> Data? {
+    private static func decrypt(_ data: Data, magic: Data) -> Data? {
         guard data.starts(with: magic) else { return nil }
         guard let keyData = KeychainStore.storeKey() else { return nil }
         let key = SymmetricKey(data: keyData)

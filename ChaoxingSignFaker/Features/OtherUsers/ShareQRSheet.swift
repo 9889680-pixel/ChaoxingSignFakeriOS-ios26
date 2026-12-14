@@ -124,7 +124,7 @@ struct ShareQRSheet: View {
 
     private func faceThumbnail(_ face: FaceImage) -> some View {
         Group {
-            if let image = UIImage(contentsOfFile: Persistence.faceFileURL(objectID: face.objectId).path) {
+            if let faceData = Persistence.loadFaceData(objectID: face.objectId), let image = UIImage(data: faceData) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 ZStack {

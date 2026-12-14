@@ -195,8 +195,8 @@
 | SEC-04 | 分享页 | 明确警告凭据风险；不自动复制 |
 | SEC-05 | 网络 | 仅 HTTPS；无第三方域名（除学习通/分享 CDN） |
 | SEC-06 | 越狱设备 | 不在文档承诺防护；至少不额外泄露 |
-| SEC-07 | Keychain | 签名构建下凭据在 Keychain；`store.json` 无密码/Cookie，且整包加密 |
-| SEC-08 | 未签名构建 | Keychain 不可用时不能写入新加密 store；旧明文可读，且有明确说明 |
+| SEC-07 | Keychain | 签名构建下凭据在 Keychain；`store.json` 与 `face_images/*.jpg` 均为 AES-GCM 密文 |
+| SEC-08 | 未签名构建 | Keychain 不可用时不能写入新加密 store/人脸；旧明文可读，且有明确说明 |
 
 ### 3.11 无障碍与适配
 
@@ -258,7 +258,7 @@
 ### 5.1 构建
 
 - [ ] `xcodebuild` Debug 与 Release 均成功。
-- [ ] `store.json` 为 AES-GCM 密文，旧明文能自动迁移。
+- [ ] `store.json` 与 `face_images/*.jpg` 为 AES-GCM 密文，旧明文能自动迁移。
 - [ ] 版本号/构建号正确（`MARKETING_VERSION`、`CURRENT_PROJECT_VERSION`）。
 - [ ] AppIcon 完整，无占位图且无透明通道，1024×1024。
 - [ ] `Info.plist` 权限文案准确。

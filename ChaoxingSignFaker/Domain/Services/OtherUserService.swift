@@ -159,7 +159,7 @@ enum OtherUserService {
             let existingFaces = store.faceConfigures[shared.phoneNumber] ?? []
             let facesReady = shared.faceObjectIds.allSatisfy { objectID in
                 existingFaces.contains(where: { $0.objectId == objectID })
-                    && FileManager.default.fileExists(atPath: Persistence.faceFileURL(objectID: objectID).path)
+                    && Persistence.faceFileExists(objectID: objectID)
             }
             let deviceChanged = existing.deviceCode != deviceCode
                 || existing.uniqueId != uniqueID
@@ -198,19 +198,16 @@ enum OtherUserService {
         guard !shared.faceObjectIds.isEmpty else { return }
         var existing = store.faceConfigures[shared.phoneNumber] ?? []
         for objectID in shared.faceObjectIds.prefix(FaceService.maxImages) {
-            let fileURL = Persistence.faceFileURL(objectID: objectID)
             if existing.contains(where: { $0.objectId == objectID }),
-               FileManager.default.fileExists(atPath: fileURL.path) {
+               Persistence.faceFileExists(objectID: objectID) {
                 continue
             }
             if existing.count >= FaceService.maxImages { break }
             do {
                 let data = try await FaceService.downloadFaceImage(client: client, objectID: objectID)
-                try data.write(to: fileURL, options: [.atomic])
-                try? FileManager.default.setAttributes(
-                    [.protectionKey: FileProtectionType.complete],
-                    ofItemAtPath: fileURL.path
-                )
+                guard Persistence.saveFaceData(data, objectID: objectID) else {
+                    continue
+                }
                 if let index = existing.firstIndex(where: { $0.objectId == objectID }) {
                     existing[index].isFailureBefore = false
                 } else {
@@ -230,7 +227,7 @@ enum OtherUserService {
         for file in files where file.hasSuffix(".jpg") {
             let name = String(file.dropLast(4))
             if store.faceConfigures.values.allSatisfy({ !$0.contains(where: { $0.objectId == name }) }) {
-                try? FileManager.default.removeItem(at: Persistence.faceFileURL(objectID: name))
+                Persistence.deleteFaceFile(objectID: name)
             }
         }
     }
