@@ -159,6 +159,7 @@ struct QRScannerScreen: View {
                             .background(.black.opacity(0.45))
                             .clipShape(Circle())
                     }
+                    .accessibilityLabel("关闭扫码")
                     Spacer()
                     Button {
                         showManual = true
@@ -170,6 +171,7 @@ struct QRScannerScreen: View {
                             .background(.black.opacity(0.45))
                             .clipShape(Circle())
                     }
+                    .accessibilityLabel("手动输入二维码")
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)

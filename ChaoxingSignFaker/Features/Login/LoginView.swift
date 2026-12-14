@@ -20,7 +20,7 @@ struct LoginView: View {
                     BrandMark(size: 64)
                         .padding(.top, 36)
                     Text("登录学习通")
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
                     Text("随地大小签需要你的学习通账号来完成签到。账号信息仅保存在本机。")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -136,6 +136,7 @@ struct LoginView: View {
                 .padding(.bottom, 28)
             }
             .padding(.horizontal, 22)
+            .readableWidth()
         }
         .scrollIndicators(.hidden)
         .onAppear {

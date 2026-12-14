@@ -91,6 +91,7 @@ struct FaceChoiceRow: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("已保存的人脸照片")
                         }
                         PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                             VStack(spacing: 4) {

@@ -15,22 +15,24 @@
 - 二维码签到：相机扫码、`SIGNIN:` / URL 解析、过期轮询，模拟器可手动输入
 - 手势签到：九宫格绘制、服务端校验、自动获取图案、旧版绕过
 - 签到码签到：数字键盘、自动校验、旧版兼容
-- 多账号顺序签到，每个账号单独显示成功、失败或过期
+- 多账号顺序签到，每个账号单独显示成功、失败或过期，失败可单独重试
 - 滑动验证码：手动拖动、刷新、拿到 `validate` 后重放签到
 - 代签用户：生成二维码、扫码或链接导入、删除、重置设备码
 - 人脸照片：保存、上传、从学习通资料获取、签到时复用，最多五张
 - 人脸 `signToken`：解析 `clientId` 的 RSA 公钥运算并生成 `signToken`，合成密钥验证通过
 - 设置：自定义 UA 和包名、跳过签到前检查、收藏位置、本地统计
+- iPad 内容限宽、基础 Dynamic Type 与 VoiceOver 标签
 - 深链 `cxsignfaker://import`
 
 ## 还没做
 
 - 群聊 / IM 签到。Android 版通过 Easemob 的 REST 接口和 protobuf 解析群消息，iOS 还没接。
 - 验证码自动识别。Android 用 ONNX 模型预测滑块位置，iOS 目前只有手动滑块。
+- 二维码连续扫描。iOS 目前是扫一次、签完手动重扫，没有 Android 的持续扫描队列。
 - 克隆登录。Android 版把代签用户的会话放在内存里，退出即失效；iOS 没有做。
 - 排行榜上传和应用自更新。iOS 版不连接远端统计，更新走 App Store 或 TestFlight。
 - Android 的 CDN + Host 覆盖路由。iOS 直接访问 `mobilelearn.chaoxing.com`，极端网络下可能不如 Android 稳。
-- iPad 专属布局和完整的无障碍适配。现在主要按 iPhone 竖屏调。
+- iPad 专属分栏/多任务布局，以及完整 VoiceOver（手势盘仍需可见操作）。
 
 ## 界面
 
@@ -41,6 +43,10 @@
 | 位置签到 | 代签 | 设置 |
 | --- | --- | --- |
 | ![位置签到](docs/screenshots/location.jpg) | ![代签](docs/screenshots/other-users.jpg) | ![设置](docs/screenshots/settings.jpg) |
+
+| iPad |
+| --- |
+| ![iPad](docs/screenshots/ipad.jpg) |
 
 截图来自 DEBUG 演示数据。
 
@@ -132,7 +138,7 @@ App Store 审核和 AGPL 许可证都有不确定性。真要分发，建议先�
 
 ## 验证情况
 
-已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过。
+已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过，iPhone 与 iPad 均跑过演示数据。
 
 没有验证的：真实账号的完整签到、真机相机 / 定位 / 相册、多账号连续签到、真实账号带 `clientId` 的人脸签到、IM。
 

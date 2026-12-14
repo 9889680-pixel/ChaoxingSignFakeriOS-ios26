@@ -17,6 +17,7 @@ struct OtherUsersView: View {
                 addCard
             }
             .padding(.horizontal, AppTheme.pagePadding)
+            .readableWidth()
             .padding(.bottom, 28)
         }
         .background(Color.appPage)
@@ -144,6 +145,7 @@ struct OtherUsersView: View {
                                 .font(.system(size: 20))
                                 .foregroundStyle(.secondary)
                         }
+                        .accessibilityLabel("更多操作")
                     }
                     .card(padding: 12)
                 }

@@ -15,6 +15,7 @@ struct CourseDetailView: View {
                 activitySection
             }
             .padding(.horizontal, AppTheme.pagePadding)
+            .readableWidth()
             .padding(.bottom, 28)
         }
         .background(Color.appPage)

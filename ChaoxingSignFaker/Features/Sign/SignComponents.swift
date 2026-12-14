@@ -41,6 +41,8 @@ struct SignAccountList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(selection.contains(account.id) ? "已选择" : "未选择")
                 if account.id != accounts.last?.id {
                     Divider().padding(.leading, 42)
                 }
@@ -52,6 +54,7 @@ struct SignAccountList: View {
 
 struct SignProgressView: View {
     let rows: [SignRow]
+    var onRetry: ((String) -> Void)?
 
     var body: some View {
         if !rows.isEmpty {
@@ -69,11 +72,19 @@ struct SignProgressView: View {
                                     .lineLimit(2)
                             }
                         }
+                        .accessibilityElement(children: .combine)
                         Spacer()
                         if row.usedModelCaptcha {
                             Image(systemName: "sparkles")
                                 .font(.caption)
                                 .foregroundStyle(Color.appTeal)
+                        }
+                        if row.state == .failed, let onRetry {
+                            Button("重试") {
+                                onRetry(row.id)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.borderless)
                         }
                     }
                     .padding(.vertical, 8)
@@ -86,6 +97,7 @@ struct SignProgressView: View {
             .card(padding: 6)
         }
     }
+
 
     @ViewBuilder
     private func statusIcon(_ row: SignRow) -> some View {

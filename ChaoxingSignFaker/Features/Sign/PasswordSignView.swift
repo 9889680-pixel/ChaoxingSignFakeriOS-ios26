@@ -28,6 +28,7 @@ struct PasswordSignView: View {
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
+            .readableWidth()
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
@@ -113,9 +114,11 @@ struct PasswordSignView: View {
                         let characters = Array(code)
                         let digit = index < characters.count ? String(characters[index]) : ""
                         Text(digit)
-                            .font(.system(size: 26, weight: .bold, design: .rounded))
+                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 54)
+                            .frame(minHeight: 54)
                             .background(Color.appElevated)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
@@ -153,7 +156,7 @@ struct PasswordSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [])
+            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
 
             SignPrimaryAction(
                 title: "为 \(flow.selection.count) 个账号签到",
@@ -200,11 +203,12 @@ struct PasswordSignView: View {
                                         .font(.system(.subheadline, design: .rounded).weight(.bold))
                                 } else {
                                     Text(key)
-                                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                                        .font(.system(.title3, design: .rounded).weight(.semibold))
                                 }
                             }
                             .frame(maxWidth: .infinity)
-                            .frame(height: 48)
+                            .frame(minHeight: 48)
+                            .minimumScaleFactor(0.6)
                             .background(key == "verify" ? Color.appOrange.opacity(0.14) : Color.appElevated)
                             .foregroundStyle(key == "verify" ? Color.appOrange : Color.primary)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

@@ -116,7 +116,7 @@ struct WelcomeView: View {
                     BrandMark(size: 72)
                         .padding(.top, 28)
                     Text("随地大小签")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
                     Text("ChaoxingSignFaker")
                         .font(.system(.subheadline, design: .rounded))
                         .foregroundStyle(.secondary)
@@ -162,6 +162,7 @@ struct WelcomeView: View {
                 .padding(.bottom, 30)
             }
             .padding(.horizontal, 22)
+            .readableWidth()
         }
         .scrollIndicators(.hidden)
         .sheet(isPresented: $showAgreement) {

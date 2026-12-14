@@ -13,6 +13,7 @@ struct CourseListView: View {
                 footer
             }
             .padding(.horizontal, AppTheme.pagePadding)
+            .readableWidth()
             .padding(.bottom, 24)
         }
         .background(Color.appPage)

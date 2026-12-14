@@ -86,7 +86,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .font(.system(.caption2, design: .rounded).weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .foregroundStyle(filled ? .white : color)
@@ -213,6 +213,7 @@ struct IconBadge: View {
             .frame(width: 34, height: 34)
             .background(color.opacity(0.12))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
@@ -238,6 +239,7 @@ struct AsyncAvatar: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
+        .accessibilityHidden(true)
     }
 
     private var fallback: some View {

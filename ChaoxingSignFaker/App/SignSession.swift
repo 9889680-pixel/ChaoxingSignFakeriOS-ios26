@@ -14,6 +14,8 @@ final class SignSession {
     let destination: SignDestination
     private var forceSign = false
     private var isCancelled = false
+    private var storedAccounts: [AccountChoice] = []
+    private var storedInput: (@MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload)?
 
     init(app: AppModel, destination: SignDestination) {
         self.app = app
@@ -35,6 +37,8 @@ final class SignSession {
         finished = false
         summary = nil
         self.forceSign = forceSign
+        self.storedAccounts = accounts
+        self.storedInput = input
         isCancelled = false
         Task { await run(accounts: accounts, input: input) }
     }
@@ -86,6 +90,39 @@ final class SignSession {
         finished = true
         summary = successes > 0 ? "已完成 \(successes) 个账号的签到" : "签到未完成"
         resolveCaptcha(nil)
+    }
+
+    func retry(accountID: String) {
+        guard !isSigning,
+              let input = storedInput,
+              let index = storedAccounts.firstIndex(where: { $0.id == accountID }) else { return }
+        let account = storedAccounts[index]
+        isSigning = true
+        isCancelled = false
+        rows[index].state = .loading
+        rows[index].message = ""
+        rows[index].error = nil
+        Task {
+            do {
+                try await sign(
+                    account: account,
+                    index: index,
+                    input: input,
+                    allowDeviceReset: true
+                )
+                rows[index].state = destination.isLate ? .late : .success
+                rows[index].message = destination.isLate ? "疑似迟到" : ""
+                app.incrementSign(destination.kind, isOtherUser: !account.isSelf)
+            } catch {
+                let appError = error as? AppError ?? .generic(error.localizedDescription)
+                rows[index].state = .failed
+                rows[index].message = appError.errorDescription ?? "签到失败"
+                rows[index].error = appError
+            }
+            isSigning = false
+            finished = true
+            summary = rows.contains(where: { $0.state == .failed }) ? "仍有账号未完成" : "已完成全部账号"
+        }
     }
 
     private func sign(

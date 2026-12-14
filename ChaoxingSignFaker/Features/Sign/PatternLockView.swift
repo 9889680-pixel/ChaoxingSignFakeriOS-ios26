@@ -22,6 +22,7 @@ struct PatternLockView: View {
         .aspectRatio(1, contentMode: .fit)
         .accessibilityLabel("手势图案输入")
         .accessibilityHint("在九个圆点之间拖动以绘制手势")
+        .accessibilityValue(path.isEmpty ? "未绘制" : path.map { String($0 + 1) }.joined(separator: "、"))
     }
 
     private func dotPoints(in size: CGSize) -> [CGPoint] {

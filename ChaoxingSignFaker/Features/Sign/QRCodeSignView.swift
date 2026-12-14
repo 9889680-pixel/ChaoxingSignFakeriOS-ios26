@@ -28,6 +28,7 @@ struct QRCodeSignView: View {
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
+            .readableWidth()
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
@@ -200,7 +201,7 @@ struct QRCodeSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [])
+            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
 
             SignPrimaryAction(
                 title: flow.session?.allSucceeded == true ? "全部账号已签到" : "为 \(flow.selection.count) 个账号签到",

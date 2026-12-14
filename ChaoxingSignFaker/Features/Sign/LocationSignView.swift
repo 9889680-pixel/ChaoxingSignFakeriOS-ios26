@@ -7,6 +7,7 @@ struct LocationSignView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var flow: SignFlowModel?
     @State private var camera: MapCameraPosition = .automatic
     @State private var locationService = LocationService()
@@ -26,6 +27,7 @@ struct LocationSignView: View {
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
+            .readableWidth()
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
@@ -164,7 +166,7 @@ struct LocationSignView: View {
                     selectFromMap(coordinate)
                 }
             }
-            .frame(height: 300)
+            .frame(height: horizontalSizeClass == .regular ? 420 : 300)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             HStack(spacing: 8) {
@@ -212,6 +214,7 @@ struct LocationSignView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(flow.location == nil)
+                .accessibilityLabel("收藏当前位置")
             }
             .padding(.top, 10)
 
@@ -280,7 +283,7 @@ struct LocationSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [])
+            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
 
             SignPrimaryAction(
                 title: "为 \(flow.selection.count) 个账号签到",
@@ -350,6 +353,7 @@ struct LocationSignView: View {
 struct FavoriteLocationPicker: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     var onSelect: (StoredLocation) -> Void
 
     var body: some View {
