@@ -223,20 +223,13 @@ struct AsyncAvatar: View {
     var size: CGFloat = 40
 
     var body: some View {
-        Group {
-            if let url = URL(string: url), !url.absoluteString.isEmpty {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        fallback
-                    }
-                }
-            } else {
-                fallback
-            }
+        RemoteImage(
+            url: ImageFileService.url(from: url),
+            size: CGSize(width: size, height: size),
+            fit: .fill
+        ) {
+            fallback
         }
-        .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
         .accessibilityHidden(true)
@@ -249,5 +242,6 @@ struct AsyncAvatar: View {
                 .font(.system(size: size * 0.4, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

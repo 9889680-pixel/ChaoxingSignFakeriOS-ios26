@@ -38,6 +38,7 @@
 - 临时切到代签账号的克隆会话看课程
 - 校园定制版
 - iPad 双列课程、大字号、VoiceOver，手势可以输数字代替画
+- 图片按显示尺寸解码，内存/磁盘两级缓存，设置页能清
 
 ## 开发
 
@@ -88,6 +89,8 @@ MOCK_CAPTCHA=1 ./Tools/ProtocolHarness/run.sh
 设备身份是编的。iOS 拿不到 `android_id`、MediaDrm 和 APK 签名，只能造一套持久化的假 Android 身份。学习通风控认不认，得真机试。
 
 Cookie 没走 `HTTPCookieStorage`，按 Android 那套两层 CookieJar 重写的。登录、拉课程、preSign 都吃这个，别随手改。
+
+课程封面、头像走统一的 `RemoteImage`：按显示尺寸乘屏幕倍率用 ImageIO 降采样，内存 `NSCache` 加磁盘 `Caches/RemoteImages`，同一个 URL 的请求会合并。图片默认直连，不默认走公共代理；ECH 在 App 层不可控，`wsrv` 这种公共镜像也不适合鉴权图片。
 
 签到参数是先拼 URL query 再整体塞进 form body，`ext` 原样拼，`locationResult` 里还套一层 JSON 字符串。看着像 bug，其实是协议。
 

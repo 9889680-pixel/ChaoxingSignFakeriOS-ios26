@@ -245,18 +245,17 @@ struct CourseRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: course.imageURL)) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color.appElevated
-                        Image(systemName: "book.closed.fill")
-                            .foregroundStyle(.secondary)
-                    }
+            RemoteImage(
+                url: ImageFileService.url(from: course.imageURL),
+                size: CGSize(width: 84, height: 62),
+                fit: .fill
+            ) {
+                ZStack {
+                    Color.appElevated
+                    Image(systemName: "book.closed.fill")
+                        .foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 84, height: 62)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {

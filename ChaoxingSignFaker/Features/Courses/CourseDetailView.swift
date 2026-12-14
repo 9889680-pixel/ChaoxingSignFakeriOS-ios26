@@ -43,18 +43,17 @@ struct CourseDetailView: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            AsyncImage(url: URL(string: course.imageURL)) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color.appElevated
-                        Image(systemName: "book.closed.fill")
-                            .foregroundStyle(.secondary)
-                    }
+            RemoteImage(
+                url: ImageFileService.url(from: course.imageURL),
+                size: CGSize(width: 96, height: 72),
+                fit: .fill
+            ) {
+                ZStack {
+                    Color.appElevated
+                    Image(systemName: "book.closed.fill")
+                        .foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 96, height: 72)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             VStack(alignment: .leading, spacing: 5) {

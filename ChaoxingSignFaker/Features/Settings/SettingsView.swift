@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var preset: ClientPreset = .standard
     @State private var customUA = ""
     @State private var customPackage = ""
+    @State private var imageCacheBytes: Int64 = 0
+    @State private var isClearingImageCache = false
 
     var body: some View {
         ScrollView {
@@ -20,6 +22,7 @@ struct SettingsView: View {
                 signPreferences
                 clientCard
                 statisticsCard
+                imageCacheCard
                 aboutCard
                 logoutButton
             }
@@ -31,6 +34,7 @@ struct SettingsView: View {
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
         .onAppear(perform: loadClientFields)
+        .task { await refreshImageCache() }
         .alert("退出登录？", isPresented: $showLogoutAlert) {
             Button("取消", role: .cancel) {}
             Button("退出", role: .destructive) { app.logout() }
@@ -198,6 +202,54 @@ struct SettingsView: View {
             }
         }
         .card()
+    }
+
+    private var imageCacheCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "图片缓存", subtitle: "课程封面、头像、群头像")
+            HStack {
+                Text("磁盘占用")
+                    .font(.subheadline)
+                Spacer()
+                Text(formattedCacheSize)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                Button("清内存") {
+                    ImagePipeline.shared.clearMemory()
+                    app.toast = ToastMessage(text: "图片内存缓存已清理", isError: false)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+
+                Button(isClearingImageCache ? "清理中…" : "清磁盘") {
+                    Task { await clearImageCache() }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isClearingImageCache)
+            }
+            Text("内存缓存会在系统内存警告时自动清理；磁盘缓存只存公开图片，不包含账号凭据。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .card()
+    }
+
+    private var formattedCacheSize: String {
+        ByteCountFormatter.string(fromByteCount: imageCacheBytes, countStyle: .file)
+    }
+
+    private func refreshImageCache() async {
+        imageCacheBytes = await ImagePipeline.shared.diskSize()
+    }
+
+    private func clearImageCache() async {
+        guard !isClearingImageCache else { return }
+        isClearingImageCache = true
+        await ImagePipeline.shared.clearDisk()
+        imageCacheBytes = await ImagePipeline.shared.diskSize()
+        isClearingImageCache = false
+        app.toast = ToastMessage(text: "图片磁盘缓存已清理", isError: false)
     }
 
     private var aboutCard: some View {

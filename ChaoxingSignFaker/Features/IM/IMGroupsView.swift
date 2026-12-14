@@ -63,18 +63,17 @@ struct IMGroupsView: View {
 
     private func groupRow(_ group: GroupInfo) -> some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: group.imageURL ?? "")) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color.appTeal.opacity(0.15)
-                        Image(systemName: "bubble.left.and.bubble.right.fill")
-                            .foregroundStyle(Color.appTeal)
-                    }
+            RemoteImage(
+                url: ImageFileService.url(from: group.imageURL),
+                size: CGSize(width: 48, height: 48),
+                fit: .fill
+            ) {
+                ZStack {
+                    Color.appTeal.opacity(0.15)
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .foregroundStyle(Color.appTeal)
                 }
             }
-            .frame(width: 48, height: 48)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
