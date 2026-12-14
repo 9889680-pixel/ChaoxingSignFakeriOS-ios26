@@ -9,6 +9,7 @@ final class SignSession {
     var captcha: CaptchaPrompt?
     var summary: String?
     var finished = false
+    var qrPayloadProvider: (@MainActor () async -> QRCodePayload?)?
 
     private unowned let app: AppModel
     let destination: SignDestination
@@ -136,24 +137,27 @@ final class SignSession {
         if !forceSign, !account.isSelf {
             try await signer.checkSignStatusThrowException()
         }
-        let payload = try await input(account, client)
-        do {
-            try await signWithCaptcha(
-                signer: signer,
-                client: client,
-                payload: payload,
-                index: index
-            )
-        } catch AppError.deviceCodeDuplicated {
-            guard allowDeviceReset else { throw AppError.deviceCodeDuplicated }
-            let code = app.resetDeviceCode(for: account.id)
-            client.deviceCode = code
-            try await signWithCaptcha(
-                signer: signer,
-                client: client,
-                payload: payload,
-                index: index
-            )
+        var payload = try await input(account, client)
+        var didResetDeviceCode = false
+        while true {
+            do {
+                try await signWithCaptcha(
+                    signer: signer,
+                    client: client,
+                    payload: payload,
+                    index: index
+                )
+                return
+            } catch AppError.deviceCodeDuplicated where allowDeviceReset && !didResetDeviceCode {
+                didResetDeviceCode = true
+                let code = app.resetDeviceCode(for: account.id)
+                client.deviceCode = code
+            } catch AppError.qrExpired where destination.kind == .qrCode && payload.qrPayload?.isStatic == false {
+                guard let provider = qrPayloadProvider else { throw AppError.qrExpired }
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let fresh = await provider() else { throw AppError.qrExpired }
+                payload.qrPayload = fresh
+            }
         }
     }
 

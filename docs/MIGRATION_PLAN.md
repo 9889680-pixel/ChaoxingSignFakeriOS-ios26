@@ -351,7 +351,7 @@ analysisUUID
 
 | 里程碑 | 内容 | 预估 |
 | --- | --- | --- |
-| M5 生产加固 | 二维码连续扫描、iPad 专属布局、完整无障碍、真机矩阵（`signToken`、Keychain、基础限宽/重试已完成） | 2–3 周 |
+| M5 生产加固 | 二维码常驻取景/`enc` 队列、iPad 专属布局、完整无障碍、真机矩阵（`signToken`、Keychain、基础限宽/重试、过期自动重扫已完成） | 2–3 周 |
 | M6 能力补齐 | IM 群聊（REST + protobuf）、Core ML 验证码、克隆登录、App Intents/Universal Link、课程表推荐 | 4–5 周 |
 | M7 发布 | 真机矩阵、TestFlight、隐私清单、法务、AGPL 合规、监控（无 PII） | 2–3 周 |
 

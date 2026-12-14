@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 
 struct QRCodeSignView: View {
     let destination: SignDestination?
@@ -8,7 +9,7 @@ struct QRCodeSignView: View {
     @State private var flow: SignFlowModel?
     @State private var activeDestination: SignDestination?
     @State private var payload: QRCodePayload?
-    @State private var isScanning = false
+    @State private var coordinator = QRScanCoordinator()
     @State private var isPreparing = false
     @State private var qrExpired = false
     @State private var showAccountSheet = false
@@ -17,7 +18,9 @@ struct QRCodeSignView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        ScrollView {
+        @Bindable var coordinator = coordinator
+
+        return ScrollView {
             VStack(spacing: 16) {
                 if isPreparing {
                     LoadingStateView(text: "正在解析签到二维码").card()
@@ -37,7 +40,7 @@ struct QRCodeSignView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    isScanning = true
+                    coordinator.isScanning = true
                 } label: {
                     Image(systemName: "qrcode.viewfinder")
                 }
@@ -45,7 +48,7 @@ struct QRCodeSignView: View {
         }
         .onAppear {
             if flow == nil {
-                isScanning = true
+                coordinator.isScanning = true
             }
         }
         .onChange(of: locationService.updateToken) { _, _ in
@@ -58,7 +61,9 @@ struct QRCodeSignView: View {
                 address: locationService.currentAddress
             )
         }
-        .fullScreenCover(isPresented: $isScanning) {
+        .fullScreenCover(isPresented: $coordinator.isScanning, onDismiss: {
+            coordinator.cancelPending()
+        }) {
             QRScannerScreen(onCode: handleScannedCode, onFailure: { message in
                 errorMessage = message
             })
@@ -110,7 +115,7 @@ struct QRCodeSignView: View {
                 .foregroundStyle(Color.appPurple)
             Text("扫描老师展示的签到二维码")
                 .font(.system(.headline, design: .rounded))
-            Text("二维码会被持续读取。为多个班级签到后，可以重新扫描新的二维码继续签到。")
+            Text("二维码过期时会自动重新打开相机，继续为剩余账号签到。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -119,7 +124,7 @@ struct QRCodeSignView: View {
                     .font(.caption)
                     .foregroundStyle(Color.appDanger)
             }
-            Button("打开相机扫描") { isScanning = true }
+            Button("打开相机扫描") { coordinator.isScanning = true }
                 .buttonStyle(PrimaryButtonStyle())
         }
         .padding(24)
@@ -219,8 +224,19 @@ struct QRCodeSignView: View {
     }
 
     private func handleScannedCode(_ code: String) {
-        isScanning = false
         errorMessage = nil
+        if coordinator.continuation != nil {
+            do {
+                let parsed = try SignHelper.parseQRCode(code)
+                payload = parsed
+                qrExpired = false
+                coordinator.resolve(parsed)
+            } catch {
+                errorMessage = app.message(for: error)
+            }
+            return
+        }
+        coordinator.isScanning = false
         if let url = URL(string: code), OtherUserService.parseImportURL(url) != nil {
             Task {
                 await app.handleImportURL(url)
@@ -243,7 +259,7 @@ struct QRCodeSignView: View {
             Task { await prepare(parsed) }
         } catch {
             errorMessage = app.message(for: error)
-            isScanning = true
+            coordinator.isScanning = true
         }
     }
 
@@ -289,12 +305,17 @@ struct QRCodeSignView: View {
             showFaceSheet = true
             return
         }
+        let holder = QRPayloadHolder(payload: payload)
+        coordinator.holder = holder
+        if !payload.isStatic {
+            flow.session?.qrPayloadProvider = { await coordinator.requestFresh() }
+        }
         flow.startSign { account, client in
             let faceID = try await flow.faceObjectID(for: account, client: client)
             return SignPayload(
                 location: flow.location,
                 faceObjectID: faceID,
-                qrPayload: payload
+                qrPayload: holder.payload
             )
         }
     }
@@ -304,6 +325,46 @@ struct QRCodeSignView: View {
         activeDestination = nil
         payload = nil
         qrExpired = false
-        isScanning = true
+        coordinator.isScanning = true
+    }
+}
+
+@MainActor
+@Observable
+final class QRScanCoordinator {
+    var isScanning = false
+    var continuation: CheckedContinuation<QRCodePayload?, Never>?
+    var holder: QRPayloadHolder?
+
+    func requestFresh() async -> QRCodePayload? {
+        guard continuation == nil else { return nil }
+        return await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            self.isScanning = true
+        }
+    }
+
+    func resolve(_ payload: QRCodePayload) {
+        holder?.payload = payload
+        let continuation = continuation
+        self.continuation = nil
+        isScanning = false
+        continuation?.resume(returning: payload)
+    }
+
+    func cancelPending() {
+        let continuation = continuation
+        self.continuation = nil
+        isScanning = false
+        continuation?.resume(returning: nil)
+    }
+}
+
+@MainActor
+final class QRPayloadHolder {
+    var payload: QRCodePayload
+
+    init(payload: QRCodePayload) {
+        self.payload = payload
     }
 }

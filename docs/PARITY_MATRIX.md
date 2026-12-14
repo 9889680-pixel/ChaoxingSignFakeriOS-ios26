@@ -22,7 +22,7 @@
 | `CourseDetailScreen` | `CourseDetailView` | ✅ | 活动列表、状态药丸、扫码卡片 |
 | `LocationSignScreen` | `LocationSignView` | 🟡 | MapKit 选点、范围圈、距离、收藏点；无百度 POI 搜索 |
 | `PhotoSignScreen` | `PhotoSignView` | 🟡 | 点击/拍照、风格化、云盘上传；无多选照片队列 |
-| `QRCodeSignScreen` | `QRCodeSignView` | 🟡 | 扫码、解析、活动解析、过期轮询、多账号；无「无限连续扫描 + 黑名单 enc」状态机 |
+| `QRCodeSignScreen` | `QRCodeSignView` | 🟡 | 扫码、解析、过期轮询、多账号、过期自动重扫；无常驻取景/黑名单 enc 队列 |
 | `GestureSignScreen` | `GestureSignView` | ✅ | 自绘手势、校验、自动获取、旧版绕过 |
 | `PasswordSignScreen` | `PasswordSignView` | ✅ | 数字键盘、自动校验、旧版 |
 | `OtherUserScreen` | `OtherUsersView` + `ShareQRSheet` + `AddOtherUserSheet` | 🟡 | 列表/分享/导入/删除/设备码；无标签、分组、批量管理、克隆入口 |
