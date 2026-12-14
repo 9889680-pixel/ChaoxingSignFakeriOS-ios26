@@ -136,6 +136,11 @@ final class AppModel {
         phase = .login
     }
 
+    func refreshCourses() async {
+        let task = Task { await loadCourses() }
+        await task.value
+    }
+
     func loadCourses() async {
         guard let client else { return }
         isLoadingCourses = true
@@ -143,6 +148,8 @@ final class AppModel {
         do {
             courses = try await CourseService.fetchCourses(client: client)
             lastRefresh = Date()
+        } catch AppError.cancelled {
+            return
         } catch {
             if case AppError.sessionExpired = error {
                 do {
@@ -173,6 +180,8 @@ final class AppModel {
             let list = try await ActivityService.fetchActivities(client: client, course: course)
             activitiesByCourse[course.id] = list
             return list
+        } catch AppError.cancelled {
+            return activitiesByCourse[course.id] ?? []
         } catch {
             toast = ToastMessage(text: message(for: error), isError: true)
             return []

@@ -99,6 +99,7 @@ struct IMGroupsView: View {
         errorMessage = nil
         do {
             groups = try await app.imGroups()
+        } catch AppError.cancelled {
         } catch {
             errorMessage = app.message(for: error)
         }

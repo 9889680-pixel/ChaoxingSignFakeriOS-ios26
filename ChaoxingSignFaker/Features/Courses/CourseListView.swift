@@ -25,7 +25,7 @@ struct CourseListView: View {
         .scrollIndicators(.hidden)
         .toolbar(.hidden, for: .navigationBar)
         .refreshable {
-            await app.loadCourses()
+            await app.refreshCourses()
         }
         .task {
             if app.courses.isEmpty, !app.isLoadingCourses {

@@ -32,7 +32,8 @@ struct CourseDetailView: View {
             }
         }
         .refreshable {
-            await load(force: true)
+            let task = Task { await load(force: true) }
+            await task.value
         }
         .task {
             if activities.isEmpty {

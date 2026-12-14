@@ -124,6 +124,7 @@ struct IMGroupDetailView: View {
         errorMessage = nil
         do {
             activities = try await app.imActivities(group: group)
+        } catch AppError.cancelled {
         } catch {
             errorMessage = app.message(for: error)
         }
