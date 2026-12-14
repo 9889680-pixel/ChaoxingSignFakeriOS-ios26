@@ -318,6 +318,42 @@ final class AppModel {
         return OtherUserService.shareURL(store: data, session: session, selectedFaceIDs: selectedFaceIDs)
     }
 
+    func addOtherUser(phoneNumber: String, password: String) async throws {
+        guard !isImporting else { throw AppError.generic("正在添加账号") }
+        let phone = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !phone.isEmpty, phone.count >= 6 else {
+            throw AppError.generic("请输入正确的手机号")
+        }
+        try AuthService.validatePassword(password)
+        guard let selfPhone = client?.phoneNumber, phone != selfPhone else {
+            throw AppError.generic("自己不能添加自己！")
+        }
+        isImporting = true
+        defer { isImporting = false }
+        let encryptedPassword = try AuthService.encrypt(password)
+        let shared = OtherUserShared(
+            phoneNumber: phone,
+            encryptedPassword: encryptedPassword,
+            userName: "",
+            faceObjectIds: [],
+            deviceCode: nil,
+            uniqueId: nil,
+            deviceModel: nil
+        )
+        var store = data
+        let (status, session) = try await OtherUserService.save(
+            shared: shared,
+            store: &store,
+            clientInfo: clientInfo,
+            installation: data.installation,
+            selfPhone: selfPhone
+        )
+        data = store
+        save()
+        otherUserClients[session.phoneNumber] = nil
+        toast = ToastMessage(text: "\(session.name)(\(session.phoneNumber)) \(status.message)", isError: false)
+    }
+
     func importShared(_ shared: OtherUserShared) async {
         guard !isImporting else { return }
         isImporting = true

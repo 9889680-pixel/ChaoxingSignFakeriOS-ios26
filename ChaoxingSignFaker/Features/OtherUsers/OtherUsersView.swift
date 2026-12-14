@@ -167,7 +167,7 @@ struct OtherUsersView: View {
             } label: {
                 HStack {
                     Image(systemName: "link.badge.plus")
-                    Text("粘贴导入链接")
+                    Text("粘贴或添加导入链接")
                 }
             }
             .buttonStyle(SecondaryButtonStyle())
@@ -199,13 +199,48 @@ struct AddOtherUserSheet: View {
     @Environment(\.dismiss) private var dismiss
     var onScan: () -> Void
     @State private var link = ""
+    @State private var phone = ""
+    @State private var password = ""
+    @State private var isSubmitting = false
     @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Text("粘贴同学分享的链接，例如：\nhttp://cdn.aquamarine5.fun/?phone=…&pwd=…")
+                    Text("用对方的手机号和密码登录一次，之后就能代签。密码只用于登录学习通，保存的是加密后的密码。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    TextField("手机号", text: $phone)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .padding(12)
+                        .background(Color.appElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    SecureField("学习通密码", text: $password)
+                        .textContentType(.password)
+                        .padding(12)
+                        .background(Color.appElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    Button(isSubmitting ? "正在登录…" : "登录并添加") {
+                        Task { await addByPassword() }
+                    }
+                    .buttonStyle(PrimaryButtonStyle(isEnabled: !phone.isEmpty && !password.isEmpty && !isSubmitting))
+                    .disabled(phone.isEmpty || password.isEmpty || isSubmitting)
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(Color.appDanger)
+                    }
+
+                    Divider()
+
+                    Text("或者粘贴同学分享的链接：")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -215,12 +250,6 @@ struct AddOtherUserSheet: View {
                         .padding(12)
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(Color.appDanger)
-                    }
 
                     Button("从剪贴板粘贴") {
                         if let value = UIPasteboard.general.string { link = value }
@@ -257,6 +286,18 @@ struct AddOtherUserSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
+    }
+
+    private func addByPassword() async {
+        isSubmitting = true
+        errorMessage = nil
+        do {
+            try await app.addOtherUser(phoneNumber: phone, password: password)
+            dismiss()
+        } catch {
+            errorMessage = app.message(for: error)
+        }
+        isSubmitting = false
     }
 }
