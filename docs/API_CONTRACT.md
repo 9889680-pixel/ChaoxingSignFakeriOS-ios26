@@ -252,7 +252,7 @@ GET https://mobilelearn.chaoxing.com/v2/apis/active/getPPTActiveInfo?activeId=<>
 | `ifrefreshewm` | 二维码是否动态刷新 |
 | `numberCount` | 签到码位数 |
 | `openCheckWeChatFlag` | 是否禁止「自动获取手势图案」 |
-| `locationLatitude` / `locationLongitude` / `locationRange` | 位置签到目标与范围 |
+| `locationLatitude` / `locationLongitude` / `locationRange` | 位置签到目标与范围；`locationRange <= 0` 表示未设置范围；目标坐标缺失时可能返回 0/0，不能当作真实点 |
 | `signInId` / `signOutId` / `signOutPublishTimeStamp` | 签退活动关联（`4999` 表示未发布） |
 
 iOS：`ChaoxingSigner.getSignInfo`、`SignFlowModel.load`。

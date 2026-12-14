@@ -97,7 +97,7 @@ struct LocationSignView: View {
     private func content(_ flow: SignFlowModel) -> some View {
         SignScreenHeader(
             destination: destination,
-            subtitle: flow.locationDetail.map { "签到范围 \($0.range) 米" }
+            subtitle: flow.locationDetail.flatMap { $0.range > 0 ? "签到范围 \($0.range) 米" : nil }
         )
         if flow.isLoading {
             LoadingStateView(text: "正在签到预检").card()
@@ -120,7 +120,11 @@ struct LocationSignView: View {
 
             mapCard(flow)
 
-            if let target = flow.locationDetail, let selected = flow.location {
+            if let target = flow.locationDetail, !target.isAvailable {
+                unavailableTargetCard(target)
+            } else if flow.location == nil {
+                noLocationCard
+            } else if let target = flow.locationDetail, let selected = flow.location {
                 distanceCard(target: target, selected: selected)
             }
 
@@ -142,12 +146,12 @@ struct LocationSignView: View {
                                 .shadow(radius: 3)
                         }
                     }
-                    if let target = flow.locationDetail {
+                    if let target = flow.locationDetail, target.isAvailable, target.range > 0 {
                         MapCircle(
                             center: CoordinateConverter.bd09ToMapKit(
                                 CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)
                             ),
-                            radius: CLLocationDistance(max(target.range, 10))
+                            radius: CLLocationDistance(target.range)
                         )
                         .foregroundStyle(Color.appTeal.opacity(0.16))
                         .stroke(Color.appTeal.opacity(0.6), lineWidth: 1.5)
@@ -248,18 +252,51 @@ struct LocationSignView: View {
         .card(padding: 10)
     }
 
+    private func unavailableTargetCard(_ target: LocationDetailInfo) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "location.slash.fill")
+                .foregroundStyle(Color.appWarning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("服务端未下发签到点坐标")
+                    .font(.subheadline.weight(.semibold))
+                Text(target.range > 0
+                     ? "签到范围 \(target.range) 米，但本机无法计算目标距离。请按老师给出的地点选点，最终以服务端为准。"
+                     : "本机无法计算目标距离。请按老师给出的地点选点，最终以服务端为准。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .card(padding: 12)
+    }
+
+    private var noLocationCard: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "mappin.slash")
+                .foregroundStyle(Color.appWarning)
+            Text("还没有选择签到位置，请定位或点击地图选点。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .card(padding: 12)
+    }
+
     private func distanceCard(target: LocationDetailInfo, selected: SignLocation) -> some View {
         let targetCoordinate = CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)
         let selectedCoordinate = CLLocationCoordinate2D(latitude: selected.latitude, longitude: selected.longitude)
         let distance = CoordinateConverter.distance(from: targetCoordinate, to: selectedCoordinate)
-        let isInside = distance <= Double(target.range)
+        let hasRange = target.range > 0
+        let isInside = !hasRange || distance <= Double(target.range)
         return HStack(spacing: 10) {
             Image(systemName: isInside ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(isInside ? Color.appSuccess : Color.appWarning)
             VStack(alignment: .leading, spacing: 2) {
-                Text(isInside ? "位于签到范围内" : "超出签到范围")
+                Text(hasRange ? (isInside ? "位于签到范围内" : "超出签到范围") : "签到范围未限制")
                     .font(.subheadline.weight(.semibold))
-                Text("距离签到点约 \(Int(distance)) 米，允许范围 \(target.range) 米")
+                Text(hasRange
+                     ? "距离签到点约 \(Int(distance)) 米，允许范围 \(target.range) 米"
+                     : "距离签到点约 \(Int(distance)) 米，服务端未设置范围限制")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

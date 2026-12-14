@@ -53,9 +53,11 @@ final class SignFlowModel {
             if let info = try? await signer.getSignInfo(), !info.isEmpty {
                 signInfo = info
                 isFaceRequired = info.intValue("openCheckFaceFlag") == 1
+                let targetLatitude = info.doubleValue("locationLatitude")
+                let targetLongitude = info.doubleValue("locationLongitude")
                 locationDetail = LocationDetailInfo(
-                    latitude: info.doubleValue("locationLatitude"),
-                    longitude: info.doubleValue("locationLongitude"),
+                    latitude: targetLatitude,
+                    longitude: targetLongitude,
                     range: info.intValue("locationRange")
                 )
                 let publishTime = info.int64("signOutPublishTimeStamp")
@@ -69,10 +71,10 @@ final class SignFlowModel {
                 let stored = app.rememberedLocation(classId: destination.classId)
                 if let stored {
                     location = stored.signLocation
-                } else if locationDetail?.latitude != 0 || locationDetail?.longitude != 0 {
+                } else if let locationDetail, locationDetail.isAvailable {
                     location = SignLocation(
-                        latitude: locationDetail?.latitude ?? 0,
-                        longitude: locationDetail?.longitude ?? 0,
+                        latitude: locationDetail.latitude,
+                        longitude: locationDetail.longitude,
                         address: ""
                     )
                 }

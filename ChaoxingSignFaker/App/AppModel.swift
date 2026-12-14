@@ -546,6 +546,7 @@ final class AppModel {
     }
 
     func rememberLocation(_ location: StoredLocation, classId: Int, asLastSigned: Bool) {
+        guard !isCloneSession else { return }
         data.classSelectedLocations[String(classId)] = location
         if asLastSigned {
             data.lastSignedLocation = location
@@ -554,7 +555,7 @@ final class AppModel {
     }
 
     func rememberedLocation(classId: Int) -> StoredLocation? {
-        data.classSelectedLocations[String(classId)] ?? data.lastSignedLocation
+        data.classSelectedLocations[String(classId)]
     }
 
     func incrementSign(_ kind: SignType, isOtherUser: Bool) {

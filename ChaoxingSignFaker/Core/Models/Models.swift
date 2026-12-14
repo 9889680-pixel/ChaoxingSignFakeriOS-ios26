@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 
 enum SignType: String, Codable, CaseIterable, Hashable {
     case photo = "0"
@@ -123,6 +124,8 @@ struct LocationDetailInfo: Hashable {
     var latitude: Double
     var longitude: Double
     var range: Int
+
+    var isAvailable: Bool { latitude != 0 || longitude != 0 }
 }
 
 final class SignLocation: Identifiable, @unchecked Sendable {
@@ -146,6 +149,33 @@ final class SignLocation: Identifiable, @unchecked Sendable {
             latitude + Double.random(in: -randomRange..<randomRange),
             longitude + Double.random(in: -randomRange..<randomRange)
         )
+    }
+
+    func randomizedCoordinates(
+        targetLatitude: Double?,
+        targetLongitude: Double?,
+        rangeMeters: Int
+    ) -> (latitude: Double, longitude: Double) {
+        guard let targetLatitude, let targetLongitude, rangeMeters > 0 else {
+            return randomizedCoordinates()
+        }
+        let maxMeters = isTightened
+            ? min(1, Double(rangeMeters) * 0.1)
+            : min(5, max(1, Double(rangeMeters) * 0.2))
+        let radius = sqrt(Double.random(in: 0...1)) * maxMeters
+        let angle = Double.random(in: 0...(2 * .pi))
+        let latitudeDelta = radius * cos(angle) / 111_320
+        let longitudeScale = max(cos(latitude * .pi / 180), 0.1)
+        let longitudeDelta = radius * sin(angle) / (111_320 * longitudeScale)
+        let candidate = CLLocationCoordinate2D(
+            latitude: latitude + latitudeDelta,
+            longitude: longitude + longitudeDelta
+        )
+        let target = CLLocationCoordinate2D(latitude: targetLatitude, longitude: targetLongitude)
+        guard CoordinateConverter.distance(from: target, to: candidate) <= Double(rangeMeters) else {
+            return (latitude, longitude)
+        }
+        return (candidate.latitude, candidate.longitude)
     }
 
     func tighten() {

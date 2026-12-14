@@ -483,6 +483,15 @@ final class ChaoxingSigner {
 }
 
 extension ChaoxingSigner {
+    private func locationCoordinates(for position: SignLocation) async -> (latitude: Double, longitude: Double) {
+        let info = try? await getSignInfo()
+        return position.randomizedCoordinates(
+            targetLatitude: info?.doubleValue("locationLatitude"),
+            targetLongitude: info?.doubleValue("locationLongitude"),
+            rangeMeters: info?.intValue("locationRange") ?? 0
+        )
+    }
+
     func signLocation(
         location: SignLocation,
         faceObjectID: String?,
@@ -492,7 +501,7 @@ extension ChaoxingSigner {
             var request = HTTPRequest(url: URL(string: Endpoints.oldSign)!)
             request.method = "POST"
             request.headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
-            let coords = location.randomizedCoordinates()
+            let coords = await locationCoordinates(for: location)
             request.body = PercentCoding.form([
                 ("address", location.address),
                 ("activeId", String(activeId)),
@@ -508,7 +517,7 @@ extension ChaoxingSigner {
             try result.requireSuccess()
             return try interpretSignResult(result.text, position: location) == .captcha
         }
-        let coords = location.randomizedCoordinates()
+        let coords = await locationCoordinates(for: location)
         var items: [(String, String)] = [
             ("name", client.name),
             ("address", location.address),
@@ -585,8 +594,8 @@ extension ChaoxingSigner {
             ("uid", String(client.puid)),
             ("clientip", "")
         ]
-        if let position {
-            let coords = position.randomizedCoordinates()
+        let coords = position == nil ? nil : await locationCoordinates(for: position!)
+        if let coords {
             items.append(("latitude", Self.format6(coords.latitude)))
             items.append(("longitude", Self.format6(coords.longitude)))
         } else {
@@ -598,16 +607,16 @@ extension ChaoxingSigner {
         items.append(("name", client.name))
         items.append(("signCode", code))
         items.append(("deviceCode", client.deviceCode))
-        if let position {
+        if let position, let coords {
             items.append(("location", Self.locationJSON(
-                latitude: position.randomizedCoordinates().latitude,
-                longitude: position.randomizedCoordinates().longitude,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
                 address: position.address,
                 includeMock: false
             )))
             items.append(("locationResult", Self.locationJSON(
-                latitude: position.randomizedCoordinates().latitude,
-                longitude: position.randomizedCoordinates().longitude,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
                 address: position.address,
                 includeMock: true
             )))
@@ -631,8 +640,8 @@ extension ChaoxingSigner {
             ("uid", String(client.puid)),
             ("clientip", "")
         ]
-        if let position {
-            let coords = position.randomizedCoordinates()
+        let coords = position == nil ? nil : await locationCoordinates(for: position!)
+        if let coords {
             items.append(("latitude", Self.format6(coords.latitude)))
             items.append(("longitude", Self.format6(coords.longitude)))
         } else {
@@ -644,16 +653,16 @@ extension ChaoxingSigner {
         items.append(("name", client.name))
         items.append(("signCode", code))
         items.append(("deviceCode", client.deviceCode))
-        if let position {
+        if let position, let coords {
             items.append(("location", Self.locationJSON(
-                latitude: position.randomizedCoordinates().latitude,
-                longitude: position.randomizedCoordinates().longitude,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
                 address: position.address,
                 includeMock: false
             )))
             items.append(("locationResult", Self.locationJSON(
-                latitude: position.randomizedCoordinates().latitude,
-                longitude: position.randomizedCoordinates().longitude,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
                 address: position.address,
                 includeMock: true
             )))
@@ -686,8 +695,8 @@ extension ChaoxingSigner {
         items.append(("activeId", String(payload.aid ?? activeId)))
         items.append(("uid", String(client.puid)))
         items.append(("clientip", ""))
-        if let position {
-            let coords = position.randomizedCoordinates()
+        let coords = position == nil ? nil : await locationCoordinates(for: position!)
+        if let position, let coords {
             items.append(("location", Self.locationJSON(
                 latitude: coords.latitude,
                 longitude: coords.longitude,
@@ -705,10 +714,10 @@ extension ChaoxingSigner {
         items.append(("courseId", String(courseId)))
         if let signEnc2 { items.append(("enc2", signEnc2)) }
         if let captchaValidate { items.append(("validate", captchaValidate)) }
-        if let position {
+        if let position, let coords {
             items.append(("locationResult", Self.locationJSON(
-                latitude: position.randomizedCoordinates().latitude,
-                longitude: position.randomizedCoordinates().longitude,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
                 address: position.address,
                 includeMock: true
             )))

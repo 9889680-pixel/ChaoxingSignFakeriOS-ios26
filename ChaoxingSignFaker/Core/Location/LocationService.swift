@@ -10,7 +10,6 @@ final class LocationService: NSObject, ObservableObject {
     @Published var updateToken: Int = 0
 
     private let manager = CLLocationManager()
-    private let geocoder = CLGeocoder()
 
     override init() {
         authorizationStatus = manager.authorizationStatus
@@ -39,21 +38,30 @@ final class LocationService: NSObject, ObservableObject {
     }
 
     func resolveAddress(latitude: Double, longitude: Double) async -> String {
+        let fallback = String(format: "%.5f, %.5f", latitude, longitude)
+        let box = GeocodeContinuation(fallback: fallback)
         let location = CLLocation(latitude: latitude, longitude: longitude)
-        return await withCheckedContinuation { continuation in
-            geocoder.reverseGeocodeLocation(location) { placemarks, _ in
-                guard let placemark = placemarks?.first else {
-                    continuation.resume(returning: String(format: "%.5f, %.5f", latitude, longitude))
-                    return
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard box.install(continuation) else { return }
+                let geocoder = CLGeocoder()
+                box.geocoder = geocoder
+                geocoder.reverseGeocodeLocation(location) { placemarks, _ in
+                    guard let placemark = placemarks?.first else {
+                        box.resume(fallback)
+                        return
+                    }
+                    let parts = [
+                        placemark.name,
+                        placemark.locality,
+                        placemark.subLocality,
+                        placemark.thoroughfare
+                    ].compactMap { $0 }
+                    box.resume(parts.isEmpty ? fallback : parts.joined(separator: " "))
                 }
-                let parts = [
-                    placemark.name,
-                    placemark.locality,
-                    placemark.subLocality,
-                    placemark.thoroughfare
-                ].compactMap { $0 }
-                continuation.resume(returning: parts.isEmpty ? String(format: "%.5f, %.5f", latitude, longitude) : parts.joined(separator: " "))
             }
+        } onCancel: {
+            box.resume(fallback)
         }
     }
 }
@@ -85,5 +93,43 @@ extension LocationService: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    }
+}
+
+
+private final class GeocodeContinuation: @unchecked Sendable {
+    private let lock = NSLock()
+    private let fallback: String
+    private var continuation: CheckedContinuation<String, Never>?
+    private var isFinished = false
+    var geocoder: CLGeocoder?
+
+    init(fallback: String) {
+        self.fallback = fallback
+    }
+
+    func install(_ continuation: CheckedContinuation<String, Never>) -> Bool {
+        lock.lock()
+        if isFinished {
+            lock.unlock()
+            continuation.resume(returning: fallback)
+            return false
+        }
+        self.continuation = continuation
+        lock.unlock()
+        return true
+    }
+
+    func resume(_ value: String) {
+        lock.lock()
+        guard !isFinished else {
+            lock.unlock()
+            return
+        }
+        isFinished = true
+        let continuation = continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(returning: value)
     }
 }

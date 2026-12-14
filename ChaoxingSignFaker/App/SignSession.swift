@@ -147,6 +147,13 @@ final class SignSession {
                     payload: payload,
                     index: index
                 )
+                if destination.kind == .location, let location = payload.location {
+                    app.rememberLocation(
+                        location.storedLocation,
+                        classId: destination.classId,
+                        asLastSigned: true
+                    )
+                }
                 return
             } catch AppError.deviceCodeDuplicated where allowDeviceReset && !didResetDeviceCode {
                 didResetDeviceCode = true
