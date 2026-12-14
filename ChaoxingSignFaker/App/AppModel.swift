@@ -25,9 +25,6 @@ final class AppModel {
     var showImportSheet = false
     var lastRefresh = Date()
     var showLoginRequired = false
-    private var isDemoMode = false
-
-    var isDemoActive: Bool { isDemoMode }
 
     init() {
         var loaded = Persistence.load()
@@ -60,9 +57,6 @@ final class AppModel {
     }
 
     func bootstrap() async {
-        #if DEBUG
-        if seedDemoIfRequested() { return }
-        #endif
         if !data.agreeTerms {
             phase = .welcome
             return
@@ -515,7 +509,7 @@ final class AppModel {
     }
 
     func save() {
-        guard !isDemoMode, !isCloneSession else { return }
+        guard !isCloneSession else { return }
         let storedInKeychain = KeychainStore.saveAll(data)
         let diskData = storedInKeychain ? KeychainStore.strippedCopy(data) : data
         Persistence.save(diskData)
@@ -533,142 +527,4 @@ final class AppModel {
         return "\(phone.prefix(3))****\(phone.suffix(4))"
     }
 
-    #if DEBUG
-    func enterDemoMode() {
-        isDemoMode = true
-        _ = seedDemoIfRequested(force: true)
-        phase = .main
-    }
-
-    private func seedDemoIfRequested() -> Bool {
-        seedDemoIfRequested(force: false)
-    }
-
-    private func seedDemoIfRequested(force: Bool) -> Bool {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard force || arguments.contains("--ui-demo") else { return false }
-        isDemoMode = true
-        let profile = UserProfile(
-            uid: 10001,
-            fid: 1001,
-            name: "演示用户",
-            uname: "demo_student",
-            pictureURL: "",
-            puid: 20002,
-            phoneNumber: "13800000000",
-            imEncryptedPassword: "",
-            clientID: nil,
-            fidList: [SchoolUnit(fid: 1001, name: "演示大学"), SchoolUnit(fid: 1002, name: "第二学院")]
-        )
-        let session = StoredSession(
-            phoneNumber: profile.phoneNumber,
-            encryptedPassword: "demo",
-            cookies: [],
-            name: profile.name,
-            uid: profile.uid,
-            puid: profile.puid,
-            configuredFid: profile.fid,
-            deviceCode: DeviceInfoBuilder.randomDeviceCode(),
-            isNotRandomizedDeviceCode: false,
-            isDeviceCodeDuplicatedSignBefore: false,
-            uniqueId: Crypto.randomHex(byteCount: 16),
-            deviceModel: DeviceInfoBuilder.localDeviceModel,
-            isObsoleteSession: false,
-            isEnhancedDeviceInformation: true
-        )
-        let demoClient = ChaoxingClient(
-            phoneNumber: profile.phoneNumber,
-            encryptedPassword: "demo",
-            uniqueID: session.uniqueId,
-            deviceModel: session.deviceModel,
-            clientInfo: .default,
-            installation: data.installation,
-            configuredFID: profile.fid,
-            deviceCode: session.deviceCode,
-            cookies: []
-        )
-        demoClient.profile = profile
-        client = demoClient
-        data.agreeTerms = true
-        data.loginSession = session
-        courses = [
-            ChaoxingCourse(courseName: "移动应用开发", teacherName: "张老师", courseId: 9001, classId: 8001, className: "移动应用开发", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false),
-            ChaoxingCourse(courseName: "计算机网络原理", teacherName: "李老师", courseId: 9002, classId: 8002, className: "计算机网络原理", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false),
-            ChaoxingCourse(courseName: "操作系统", teacherName: "王老师", courseId: 9003, classId: 8003, className: "操作系统", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false),
-            ChaoxingCourse(courseName: "数据库系统概论", teacherName: "赵老师", courseId: 9004, classId: 8004, className: "数据库系统概论", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false)
-        ]
-        data.otherUsers = [
-            StoredSession(
-                phoneNumber: "13900000001",
-                encryptedPassword: "demo2",
-                cookies: [],
-                name: "同学甲",
-                uid: 10002,
-                puid: 20003,
-                configuredFid: 1001,
-                deviceCode: DeviceInfoBuilder.randomDeviceCode(),
-                isNotRandomizedDeviceCode: true,
-                isDeviceCodeDuplicatedSignBefore: false,
-                uniqueId: Crypto.randomHex(byteCount: 16),
-                deviceModel: "23127PN0CC",
-                isObsoleteSession: false,
-                isEnhancedDeviceInformation: true
-            ),
-            StoredSession(
-                phoneNumber: "13900000002",
-                encryptedPassword: "demo3",
-                cookies: [],
-                name: "同学乙",
-                uid: 10003,
-                puid: 20004,
-                configuredFid: 1001,
-                deviceCode: DeviceInfoBuilder.randomDeviceCode(),
-                isNotRandomizedDeviceCode: false,
-                isDeviceCodeDuplicatedSignBefore: false,
-                uniqueId: Crypto.randomHex(byteCount: 16),
-                deviceModel: "2206123SC",
-                isObsoleteSession: false,
-                isEnhancedDeviceInformation: true
-            )
-        ]
-        data.analysis = AnalysisCounters(locationSign: 12, qrCodeSign: 9, photoSign: 4, clickSign: 2, gestureSign: 3, otherUserSign: 18, passwordSign: 5)
-        if let demoCourse = courses.first {
-            let now = Int64(Date().timeIntervalSince1970 * 1000)
-            activitiesByCourse[demoCourse.id] = [
-                SignActivity(startTime: now - 120000, endTime: now + 1800000, userStatus: 0, otherId: "4", isLook: false, type: 2, activeType: 0, nameOne: "位置签到", id: 5566, status: 1, nameFour: "", course: demoCourse, ext: ""),
-                SignActivity(startTime: now - 300000, endTime: now + 600000, userStatus: 1, otherId: "2", isLook: true, type: 2, activeType: 0, nameOne: "二维码签到", id: 5567, status: 1, nameFour: "", course: demoCourse, ext: ""),
-                SignActivity(startTime: now - 3600000, endTime: now - 1800000, userStatus: 0, otherId: "0", isLook: false, type: 74, activeType: 0, nameOne: "拍照签到", id: 5568, status: 1, nameFour: "", course: demoCourse, ext: ""),
-                SignActivity(startTime: now - 7200000, endTime: nil, userStatus: 3, otherId: "5", isLook: true, type: 2, activeType: 0, nameOne: "签到码签到", id: 5569, status: 1, nameFour: "", course: demoCourse, ext: "")
-            ]
-        }
-        phase = .main
-        if arguments.contains("--tab-other") { selectedTab = .otherUsers }
-        if arguments.contains("--tab-settings") { selectedTab = .settings }
-        if arguments.contains("--screen-qr") {
-            selectedTab = .sign
-            route = [.qr(nil)]
-        }
-        if arguments.contains("--screen-photo") {
-            selectedTab = .sign
-            route = [.photo(SignDestination(kind: .photo, activeId: 5570, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
-        }
-        if arguments.contains("--screen-gesture") {
-            selectedTab = .sign
-            route = [.gesture(SignDestination(kind: .gesture, activeId: 5571, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
-        }
-        if arguments.contains("--screen-location") {
-            selectedTab = .sign
-            route = [.location(SignDestination(kind: .location, activeId: 5566, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
-        }
-        if arguments.contains("--screen-course"), let demoCourse = courses.first {
-            selectedTab = .sign
-            route = [.courseDetail(demoCourse)]
-        }
-        if arguments.contains("--screen-password") {
-            selectedTab = .sign
-            route = [.password(SignDestination(kind: .password, activeId: 5567, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
-        }
-        return true
-    }
-    #endif
 }

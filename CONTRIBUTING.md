@@ -19,13 +19,16 @@ xcodebuild \
 
 > 模拟器构建会做 ad-hoc 签名，Keychain 可用。若在 CI 里显式设置 `CODE_SIGNING_ALLOWED=NO`，Keychain 会返回 `errSecMissingEntitlement`，凭据回退到受保护文件。
 
-## 演示模式
+## 本地验证
 
-没有学习通账号时，用 `--ui-demo` 检查界面：
+没有真实账号时，用本地 mock server 跑服务层协议：
 
 ```bash
-xcrun simctl launch booted org.aquamarine5.brainspark.chaoxingsignfaker.ios --ui-demo
+./Tools/ProtocolHarness/run.sh
+MOCK_CAPTCHA=1 ./Tools/ProtocolHarness/run.sh
 ```
+
+界面只能在真实登录后验收；模拟器扫码页可手动输入二维码内容，位置页可直接点地图选点。
 
 ## 提交前检查
 

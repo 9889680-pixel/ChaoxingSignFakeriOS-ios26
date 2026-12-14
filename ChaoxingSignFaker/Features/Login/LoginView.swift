@@ -84,14 +84,6 @@ struct LoginView: View {
                     }
                     .buttonStyle(PrimaryButtonStyle(isEnabled: !app.isLoggingIn && !phone.isEmpty && !password.isEmpty))
                     .disabled(app.isLoggingIn || phone.isEmpty || password.isEmpty)
-
-                    #if DEBUG
-                    Button("浏览演示界面（不连接学习通）") {
-                        focusedField = nil
-                        app.enterDemoMode()
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    #endif
                 }
                 .card()
 

@@ -363,32 +363,6 @@ struct QRCodeSignView: View {
         guard let client = app.client else { return }
         isPreparing = true
         qrExpired = false
-        #if DEBUG
-        if app.isDemoActive {
-            let now = Int64(Date().timeIntervalSince1970 * 1000)
-            let demo = SignDestination(
-                kind: .qrCode,
-                activeId: parsed.aid ?? 10000001,
-                classId: 8001,
-                courseId: 9001,
-                extContent: "",
-                startTime: now - 60000,
-                endTime: now + 1800000,
-                isCloneSession: false,
-                isOldSignVersion: false,
-                chatId: nil,
-                staticQRCode: parsed.code,
-                qrCode: parsed,
-                courseName: "演示课程"
-            )
-            activeDestination = demo
-            let model = SignFlowModel(app: app, destination: demo)
-            flow = model
-            await model.load(initialQRCode: parsed)
-            isPreparing = false
-            return
-        }
-        #endif
         do {
             let resolved = try await SignHelper.destination(fromQR: parsed, client: client)
             if resolved.kind != .qrCode {

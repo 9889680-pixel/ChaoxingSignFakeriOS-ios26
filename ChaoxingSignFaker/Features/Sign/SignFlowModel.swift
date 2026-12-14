@@ -35,13 +35,6 @@ final class SignFlowModel {
     }
 
     func load(initialQRCode: QRCodePayload? = nil) async {
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--ui-demo") {
-            seedDemo()
-            isLoading = false
-            return
-        }
-        #endif
         guard let client = app.client else {
             errorMessage = "登录已失效，请重新登录"
             isLoading = false
@@ -125,36 +118,6 @@ final class SignFlowModel {
         }
     }
 
-    #if DEBUG
-    private func seedDemo() {
-        if let selfPhone = app.client?.phoneNumber {
-            selection = [selfPhone]
-        }
-        accounts = app.accountChoices()
-        session = SignSession(app: app, destination: destination)
-        isFaceRequired = false
-        switch destination.kind {
-        case .password:
-            signInfo = ["numberCount": 4, "ifopenAddress": 1]
-            let location = SignLocation(latitude: 39.9087, longitude: 116.3975, address: "北京市东城区东长安街")
-            self.location = location
-            locationDetail = LocationDetailInfo(latitude: 39.9087, longitude: 116.3975, range: 200)
-        case .location:
-            signInfo = ["locationLatitude": 39.9087, "locationLongitude": 116.3975, "locationRange": 200, "ifopenAddress": 1]
-            locationDetail = LocationDetailInfo(latitude: 39.9087, longitude: 116.3975, range: 200)
-            location = SignLocation(latitude: 39.9087, longitude: 116.3975, address: "北京市东城区东长安街")
-        case .photo:
-            signInfo = ["ifphoto": 1]
-        case .gesture:
-            signInfo = ["ifopenAddress": 0]
-        case .qrCode:
-            signInfo = ["ifopenAddress": 0]
-            signOut = SignOutInfo(signInId: nil, signOutId: nil, signOutPublishTime: nil, classId: 0, courseId: 0)
-        case .unknown:
-            break
-        }
-    }
-    #endif
 
     func openRedirect(activeId: Int64) {
         guard let client = app.client else { return }

@@ -408,7 +408,7 @@ analysisUUID
 ## 11. 验收清单（Definition of Done）
 
 - [x] `xcodebuild` Debug 成功，无编译错误。
-- [x] 主流程可在模拟器演示（欢迎 → 登录页 → 演示主界面 → 课程 → 签到页 → 代签 → 设置）。
+- [x] 主流程页面可在模拟器打开（欢迎 → 登录页 → 课程 → 签到页 → 代签 → 设置）。
 - [x] 核心协议请求构造与 Android 对齐（字段、顺序、编码、Cookie）。
 - [x] 五类签到均有 UI 与 signer 实现。
 - [x] 验证码可手动完成并回填 `validate`。
@@ -418,6 +418,7 @@ analysisUUID
 - [ ] 真实账号端到端验证（需测试账号）。
 - [x] 人脸 `signToken`（合成 RSA 密钥验证）。
 - [x] IM 群聊（REST + protobuf）。
+- [x] 克隆登录（内存会话，退出恢复）。
 - [x] Keychain 迁移（签名构建验证）。
 - [ ] 真实账号带 `clientId` 的人脸签到。
 - [ ] 真机相机/定位矩阵（M7）。
