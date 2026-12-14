@@ -75,6 +75,10 @@ struct SecondaryButtonStyle: ButtonStyle {
             .padding(.vertical, 12)
             .background(Color.appElevated)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.primary.opacity(0.16), lineWidth: 1)
+            )
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }

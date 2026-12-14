@@ -18,8 +18,8 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                accountCard
                 signPreferences
+                appearanceCard
                 clientCard
                 statisticsCard
                 imageCacheCard
@@ -41,60 +41,6 @@ struct SettingsView: View {
         } message: {
             Text("本机保存的代签用户和收藏位置会保留，重新登录后可以继续使用。")
         }
-    }
-
-    private var accountCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                AsyncAvatar(url: app.client?.profile?.pictureURL ?? "", name: app.displayName, size: 52)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(app.displayName)
-                        .font(.system(.title3, design: .rounded).weight(.bold))
-                    Text(app.client?.phoneNumber ?? "")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let profile = app.client?.profile, let uname = profile.uname, !uname.isEmpty {
-                        Text(uname)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                Spacer()
-            }
-
-            Divider()
-
-            Menu {
-                ForEach(app.schools) { school in
-                    Button {
-                        app.switchFID(school.fid)
-                    } label: {
-                        if school.fid == app.configuredFID {
-                            Label(school.name, systemImage: "checkmark")
-                        } else {
-                            Text(school.name)
-                        }
-                    }
-                }
-            } label: {
-                HStack {
-                    IconBadge(icon: "building.columns", color: .appTeal)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("学校单位")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(app.schools.first(where: { $0.fid == app.configuredFID })?.name ?? "未选择")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-        }
-        .card()
     }
 
     private var signPreferences: some View {
@@ -119,16 +65,34 @@ struct SettingsView: View {
             NavigationLink {
                 FavoriteLocationsView()
             } label: {
-                settingsRow(icon: "star.fill", color: .appWarning, title: "收藏位置", detail: "\(app.favoriteLocations.count) 个")
+                settingsRow(icon: "star.fill", color: Color(uiColor: .secondaryLabel), title: "收藏位置", detail: "\(app.favoriteLocations.count) 个")
             }
+            .buttonStyle(.plain)
 
             if let phone = app.client?.phoneNumber {
                 NavigationLink {
                     FaceGalleryView(phoneNumber: phone)
                 } label: {
-                    settingsRow(icon: "person.crop.square", color: .appPurple, title: "我的人脸照片", detail: "\(app.faces(for: phone).count)/5")
+                    settingsRow(icon: "person.crop.square", color: Color(uiColor: .secondaryLabel), title: "我的人脸照片", detail: "\(app.faces(for: phone).count)/5")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .card()
+    }
+
+    private var appearanceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "外观")
+            Picker("外观", selection: Binding(
+                get: { app.appearance },
+                set: { app.setAppearance($0) }
+            )) {
+                ForEach(AppAppearance.allCases) { item in
+                    Text(item.title).tag(item)
                 }
             }
+            .pickerStyle(.segmented)
         }
         .card()
     }
@@ -255,22 +219,6 @@ struct SettingsView: View {
     private var aboutCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "关于")
-            Toggle(isOn: Binding(
-                get: { app.isDevelopedMode },
-                set: { value in app.updatePreferences { $0.isDevelopedMode = value } }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("开发者模式")
-                        .font(.subheadline.weight(.medium))
-                    Text("显示更多调试信息，不建议日常开启。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .tint(.appOrange)
-
-            Divider()
-
             HStack {
                 Text("版本")
                 Spacer()
@@ -279,9 +227,15 @@ struct SettingsView: View {
             }
             .font(.footnote)
 
-            Link(destination: URL(string: "https://github.com/aquamarine5/ChaoxingSignFaker")!) {
-                settingsRow(icon: "chevron.left.forwardslash.chevron.right", color: .appTeal, title: "源代码", detail: "GitHub")
+            Link(destination: URL(string: "https://github.com/whohhnb/ChaoxingSignFakeriOS")!) {
+                settingsRow(icon: "chevron.left.forwardslash.chevron.right", color: Color(uiColor: .secondaryLabel), title: "源代码", detail: "本项目")
             }
+            .buttonStyle(.plain)
+
+            Link(destination: URL(string: "https://github.com/aquamarine5/ChaoxingSignFaker")!) {
+                settingsRow(icon: "link", color: Color(uiColor: .secondaryLabel), title: "上游仓库", detail: "GitHub")
+            }
+            .buttonStyle(.plain)
 
             Text("iOS 版本为独立 SwiftUI 重写实现。原 Android 版使用 AGPL-3.0 许可证；本实现同样遵循该许可证。应用不含统计 SDK，不会上传账号信息。")
                 .font(.caption2)

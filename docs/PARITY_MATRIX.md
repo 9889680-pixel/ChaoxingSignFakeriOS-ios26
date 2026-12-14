@@ -122,7 +122,7 @@
 
 | proto 字段 / Android 设置 | iOS | 状态 |
 | --- | --- | --- |
-| `preferences.isDevelopedMode` | 开发者模式开关 | ✅ |
+| `preferences.isDevelopedMode` | 已移除（原开关没有实际功能） | ❌ |
 | `preferences.alwaysForceSign` | 跳过签到前检查 | ✅ |
 | `preferences.customizedUserAgent` | 自定义 UA | ✅ |
 | `preferences.customizedPackageName` | 自定义包名 | ✅ |

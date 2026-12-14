@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -41,7 +42,14 @@ final class AppModel {
         }
     }
 
-    var isDevelopedMode: Bool { data.preferences.isDevelopedMode }
+    var appearance: AppAppearance { data.preferences.appearance }
+    var preferredColorScheme: ColorScheme? {
+        switch appearance {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
     var alwaysForceSign: Bool { data.preferences.alwaysForceSign }
     var favoriteLocations: [StoredLocation] { data.favoriteLocations }
 
@@ -567,6 +575,13 @@ final class AppModel {
         case .unknown: break
         }
         if isOtherUser { data.analysis.otherUserSign += 1 }
+        save()
+    }
+
+    func setAppearance(_ appearance: AppAppearance) {
+        var preferences = data.preferences
+        preferences.appearance = appearance
+        data.preferences = preferences
         save()
     }
 

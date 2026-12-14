@@ -90,7 +90,7 @@ final class SignFlowModel {
 
     func allowSignForOthers() {
         if let phone = app.client?.phoneNumber {
-            selection.remove(phone)
+            selection = Set(accounts.filter { $0.id != phone }.map(\.id))
         }
         status = .ready
     }

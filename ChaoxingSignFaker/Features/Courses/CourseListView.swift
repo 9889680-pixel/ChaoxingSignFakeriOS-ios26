@@ -3,7 +3,6 @@ import SwiftUI
 struct CourseListView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var showSchools = false
 
     var body: some View {
         ScrollView {
@@ -23,7 +22,8 @@ struct CourseListView: View {
         }
         .background(Color.appPage)
         .scrollIndicators(.hidden)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("签到")
+        .navigationBarTitleDisplayMode(.large)
         .refreshable {
             await app.refreshCourses()
         }
@@ -35,49 +35,82 @@ struct CourseListView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            AsyncAvatar(
-                url: app.client?.profile?.pictureURL ?? "",
-                name: app.displayName,
-                size: 46
-            )
-            VStack(alignment: .leading, spacing: 2) {
-                Text(greeting)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(app.displayName.isEmpty ? "同学" : app.displayName)
-                    .font(.system(.title3, design: .rounded).weight(.bold))
-            }
-            Spacer()
-            Menu {
-                ForEach(app.schools) { school in
-                    Button {
-                        app.switchFID(school.fid)
-                    } label: {
-                        if school.fid == app.configuredFID {
-                            Label(school.name, systemImage: "checkmark")
-                        } else {
-                            Text(school.name)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                AsyncAvatar(
+                    url: app.client?.profile?.pictureURL ?? "",
+                    name: app.displayName,
+                    size: 52
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(greeting)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(app.displayName.isEmpty ? "同学" : app.displayName)
+                        .font(.system(.title3, design: .rounded).weight(.bold))
+                }
+                Spacer(minLength: 0)
+                Menu {
+                    ForEach(app.schools) { school in
+                        Button {
+                            app.switchFID(school.fid)
+                        } label: {
+                            if school.fid == app.configuredFID {
+                                Label(school.name, systemImage: "checkmark")
+                            } else {
+                                Text(school.name)
+                            }
                         }
                     }
+                    if app.schools.isEmpty {
+                        Text("暂无学校信息")
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "building.columns")
+                        Image(systemName: "chevron.down")
+                            .font(.caption2)
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.appElevated)
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1)
+                    )
                 }
-                if app.schools.isEmpty {
-                    Text("暂无学校信息")
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "building.columns")
-                    Image(systemName: "chevron.down")
-                        .font(.caption2)
-                }
-                .font(.footnote.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color.appCard)
-                .clipShape(Capsule())
+            }
+            Divider()
+            HStack(spacing: 12) {
+                profileField(
+                    icon: "phone.fill",
+                    title: "手机号",
+                    value: app.client?.phoneNumber ?? "未提供"
+                )
+                profileField(
+                    icon: "number",
+                    title: "学号",
+                    value: app.client?.profile?.uname ?? "未提供"
+                )
             }
         }
-        .padding(.top, 12)
+        .card(padding: 14)
+        .padding(.top, 4)
+    }
+
+    private func profileField(icon: String, title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(title, systemImage: icon)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var cloneBanner: some View {

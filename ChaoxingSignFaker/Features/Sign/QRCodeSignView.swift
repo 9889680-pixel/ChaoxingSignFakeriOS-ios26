@@ -22,24 +22,14 @@ struct QRCodeSignView: View {
     @State private var preflightStatus: SignActivityStatus?
     @State private var preflightLoading = false
     @State private var preflightDone = false
+    @State private var pendingContinuous = false
+    @State private var pendingForOthers = false
 
     var body: some View {
         @Bindable var coordinator = coordinator
 
         return ScrollView {
-            VStack(spacing: 16) {
-                if preflightLoading {
-                    LoadingStateView(text: "正在检查签到状态").card()
-                } else if let preflightStatus {
-                    SignNotReadyView(status: preflightStatus, onBack: { dismiss() }).card()
-                } else if isPreparing {
-                    LoadingStateView(text: "正在解析签到二维码").card()
-                } else if let flow, let activeDestination {
-                    content(flow, destination: activeDestination)
-                } else {
-                    scanPromptCard
-                }
-            }
+            pageContent
             .padding(.horizontal, AppTheme.pagePadding)
             .readableWidth()
             .padding(.vertical, 14)
@@ -51,6 +41,7 @@ struct QRCodeSignView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     preflightStatus = nil
+                    pendingForOthers = false
                     coordinator.isScanning = true
                 } label: {
                     Image(systemName: "qrcode.viewfinder")
@@ -78,6 +69,10 @@ struct QRCodeSignView: View {
         }
         .fullScreenCover(isPresented: $coordinator.isScanning, onDismiss: {
             coordinator.cancelPending()
+            if payload == nil {
+                pendingContinuous = false
+                pendingForOthers = false
+            }
         }) {
             QRScannerScreen(onCode: handleScannedCode, onFailure: { message in
                 errorMessage = message
@@ -119,10 +114,7 @@ struct QRCodeSignView: View {
     private func runPreflight() async {
         guard !preflightDone else { return }
         preflightDone = true
-        guard let destination else {
-            coordinator.isScanning = true
-            return
-        }
+        guard let destination else { return }
         guard let client = app.client else {
             errorMessage = "登录已失效，请重新登录"
             return
@@ -145,6 +137,27 @@ struct QRCodeSignView: View {
         }
     }
 
+    @ViewBuilder
+    private var pageContent: some View {
+        VStack(spacing: 16) {
+            if preflightLoading {
+                LoadingStateView(text: "正在检查签到状态").card()
+            } else if let preflightStatus {
+                SignNotReadyView(status: preflightStatus, onBack: { dismiss() }, onSignForOthers: {
+                    self.preflightStatus = nil
+                    pendingForOthers = true
+                    coordinator.isScanning = true
+                }).card()
+            } else if isPreparing {
+                LoadingStateView(text: "正在解析签到二维码").card()
+            } else if let flow, let activeDestination {
+                content(flow, destination: activeDestination)
+            } else {
+                scanPromptCard
+            }
+        }
+    }
+
     private var captchaBinding: Binding<CaptchaPrompt?> {
         Binding(
             get: { flow?.session?.captcha },
@@ -159,7 +172,7 @@ struct QRCodeSignView: View {
                 .foregroundStyle(Color.appPurple)
             Text("扫描老师展示的签到二维码")
                 .font(.system(.headline, design: .rounded))
-            Text("二维码过期时会自动重新打开相机，继续为剩余账号签到。")
+            Text("单次扫码适合只扫当前活动。连续扫码模式会先扫描一张有效二维码，然后保持取景，老师刷新二维码后也能继续为剩余账号签到。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -168,8 +181,18 @@ struct QRCodeSignView: View {
                     .font(.caption)
                     .foregroundStyle(Color.appDanger)
             }
-            Button("打开相机扫描") { coordinator.isScanning = true }
-                .buttonStyle(PrimaryButtonStyle())
+            Button("打开相机扫描") {
+                pendingContinuous = false
+                pendingForOthers = false
+                coordinator.isScanning = true
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            Button("连续扫码模式") {
+                pendingContinuous = true
+                pendingForOthers = false
+                coordinator.isScanning = true
+            }
+            .buttonStyle(SecondaryButtonStyle())
         }
         .padding(24)
         .card()
@@ -396,6 +419,10 @@ struct QRCodeSignView: View {
     }
 
     private func prepare(_ parsed: QRCodePayload) async {
+        let shouldContinue = pendingContinuous
+        let shouldContinueForOthers = pendingForOthers
+        pendingContinuous = false
+        pendingForOthers = false
         guard let client = app.client else { return }
         isPreparing = true
         qrExpired = false
@@ -421,10 +448,21 @@ struct QRCodeSignView: View {
                     address: locationService.currentAddress
                 )
             }
+            if shouldContinueForOthers {
+                model.allowSignForOthers()
+            }
+            isPreparing = false
+            if shouldContinue {
+                if parsed.isStatic {
+                    app.toast = ToastMessage(text: "静态二维码不支持连续扫码，请扫描动态二维码", isError: true)
+                } else if model.status == .ready, !model.selection.isEmpty {
+                    startContinuous(model, destination: resolved)
+                }
+            }
         } catch {
             errorMessage = app.message(for: error)
+            isPreparing = false
         }
-        isPreparing = false
     }
 
     private func start(_ flow: SignFlowModel, destination: SignDestination) {

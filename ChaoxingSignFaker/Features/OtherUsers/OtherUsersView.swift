@@ -201,6 +201,7 @@ struct AddOtherUserSheet: View {
     @State private var link = ""
     @State private var phone = ""
     @State private var password = ""
+    @State private var showPassword = false
     @State private var isSubmitting = false
     @State private var errorMessage: String?
 
@@ -220,11 +221,35 @@ struct AddOtherUserSheet: View {
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                    SecureField("学习通密码", text: $password)
+                    HStack(spacing: 10) {
+                        Group {
+                            if showPassword {
+                                TextField("学习通密码", text: $password)
+                            } else {
+                                SecureField("学习通密码", text: $password)
+                            }
+                        }
                         .textContentType(.password)
-                        .padding(12)
-                        .background(Color.appElevated)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 22)
+                        Button {
+                            showPassword.toggle()
+                        } label: {
+                            Image(systemName: showPassword ? "eye.slash" : "eye")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(showPassword ? "隐藏密码" : "显示密码")
+                    }
+                    .frame(height: 24)
+                    .padding(12)
+                    .background(Color.appElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     Button(isSubmitting ? "正在登录…" : "登录并添加") {
                         Task { await addByPassword() }

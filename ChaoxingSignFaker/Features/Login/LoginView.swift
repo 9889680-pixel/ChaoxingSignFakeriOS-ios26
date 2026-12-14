@@ -45,7 +45,7 @@ struct LoginView: View {
                         Text("密码")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        HStack {
+                        HStack(spacing: 10) {
                             Group {
                                 if showPassword {
                                     TextField("学习通密码", text: $password)
@@ -54,14 +54,24 @@ struct LoginView: View {
                                 }
                             }
                             .textContentType(.password)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                             .focused($focusedField, equals: .password)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 22)
                             Button {
                                 showPassword.toggle()
                             } label: {
                                 Image(systemName: showPassword ? "eye.slash" : "eye")
+                                    .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(.secondary)
+                                    .frame(width: 24, height: 24)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(showPassword ? "隐藏密码" : "显示密码")
                         }
+                        .frame(height: 24)
                         .padding(14)
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

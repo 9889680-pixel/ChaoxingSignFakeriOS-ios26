@@ -192,8 +192,10 @@ final class ChaoxingSigner {
     }
 
     private func checkAlreadySigned(_ body: String) -> Bool {
-        if let status = Self.firstCapture("\"primaryAttend\"\\s*:\\s*\\{[^{}]*?\"status\"\\s*:\\s*(\\d+)", in: body)
-            ?? Self.firstCapture("signstatus\\s*=\\s*(\\d+)", in: body),
+        if body.range(of: #"id\s*=\s*["']statuscontent["']"#, options: .regularExpression) != nil {
+            return true
+        }
+        if let status = Self.firstCapture("signstatus\\s*=\\s*[\"']?(\\d+)[\"']?", in: body),
            let value = Int(status) {
             return [1, 2, 3, 9].contains(value)
         }
