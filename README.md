@@ -21,7 +21,7 @@
 - 人脸照片：保存、上传、从学习通资料获取、签到时复用，最多五张
 - 人脸 `signToken`：解析 `clientId` 的 RSA 公钥运算并生成 `signToken`，合成密钥验证通过
 - 设置：自定义 UA 和包名、跳过签到前检查、收藏位置、本地统计
-- iPad 内容限宽、基础 Dynamic Type 与 VoiceOver 标签
+- iPad 内容限宽 / 课程双列、基础 Dynamic Type、VoiceOver 标签与手势数字输入替代
 - 深链 `cxsignfaker://import`
 
 ## 还没做

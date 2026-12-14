@@ -15,6 +15,8 @@ struct GestureSignView: View {
     @State private var showFaceSheet = false
     @State private var locationService = LocationService()
     @State private var useCurrentLocation = false
+    @State private var showManualInput = false
+    @State private var manualCode = ""
 
     var body: some View {
         ScrollView {
@@ -135,6 +137,36 @@ struct GestureSignView: View {
                         }
                     }
                     .buttonStyle(SecondaryButtonStyle())
+                }
+
+                Button("无法绘制？输入手势数字") {
+                    showManualInput.toggle()
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.appTeal)
+                .accessibilityHint("打开后可以输入 1 到 9 的数字序列，替代直接绘制")
+
+                if showManualInput {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("手势数字")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        TextField("例如 1236", text: $manualCode)
+                            .keyboardType(.numberPad)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("手势数字序列")
+                        Button("使用该手势") {
+                            let digits = manualCode.filter { $0 >= "1" && $0 <= "9" }
+                            gestureCode = String(digits.prefix(9))
+                            message = gestureCode.isEmpty ? "请输入 1-9 的数字" : "已使用输入的手势"
+                            isError = gestureCode.isEmpty
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(manualCode.isEmpty)
+                    }
+                    .padding(10)
+                    .background(Color.appElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
                 if destination.isOldSignVersion {

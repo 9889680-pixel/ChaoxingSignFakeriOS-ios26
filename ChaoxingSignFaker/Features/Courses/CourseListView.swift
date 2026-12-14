@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CourseListView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showSchools = false
 
     var body: some View {
@@ -85,8 +86,13 @@ struct CourseListView: View {
         }
     }
 
+    private var quickActionColumns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
+    }
+
     private var quickActions: some View {
-        HStack(spacing: 10) {
+        LazyVGrid(columns: quickActionColumns, spacing: 10) {
             Button {
                 app.openQRScanner()
             } label: {
@@ -153,7 +159,10 @@ struct CourseListView: View {
                     .card()
                 }
             } else {
-                LazyVStack(spacing: 10) {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 340), spacing: 10)],
+                    spacing: 10
+                ) {
                     ForEach(app.courses) { course in
                         NavigationLink(value: Route.courseDetail(course)) {
                             CourseRow(course: course)

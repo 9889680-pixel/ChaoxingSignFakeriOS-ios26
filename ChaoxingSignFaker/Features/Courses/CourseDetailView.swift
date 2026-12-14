@@ -131,7 +131,10 @@ struct CourseDetailView: View {
                 )
                 .card()
             } else {
-                LazyVStack(spacing: 10) {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 340), spacing: 10)],
+                    spacing: 10
+                ) {
                     ForEach(activities) { activity in
                         ActivityRow(activity: activity) {
                             Task { await app.open(activity) }
