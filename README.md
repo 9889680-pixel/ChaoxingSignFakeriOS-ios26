@@ -96,7 +96,9 @@ Cookie 没走 `HTTPCookieStorage`，按 Android 那套两层 CookieJar 重写的
 
 没接友盟、Sentry、排行榜，本地统计只存自己手机上。
 
-分享二维码里带的是学习通加密后的密码。当面扫，别往群里扔。
+分享二维码里带的是学习通加密后的密码，而且可逆。当面扫，别往群里扔。
+
+代签链接现在仍是 `http://cdn.aquamarine5.fun/?...`：上游建议的 HTTPS 落地页 `cdn2.aquamarine5.fun` 根路径实测 404，`cdn.aquamarine5.fun` 的证书是自签，直接切会打断所有分享。导入解析已经支持 `#fragment` 优先、旧 Query 回退；等 HTTPS 落地页可用后链接会自动改用 `#`，密码不会再进 CDN 的 Query 日志。
 
 人脸照片别老用同一张。学习通会按内容相似度判“环境异常”，现在触发后会自动裁剪、旋转、重新上传再试一次；自己多存几张更稳。
 

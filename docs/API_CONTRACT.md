@@ -653,6 +653,8 @@ http://cdn.aquamarine5.fun/?phone=<phone>&pwd=<encryptedPassword>&name=<name>&fa
 - `face` 最多 15 个 objectId。
 - `dc`/`uid`/`dm` 用于绑定分享者的设备身份。
 - 无版本号、无签名。
+- 当前 iOS 生成 `http://cdn.aquamarine5.fun/?...`，是为了兼容现有落地页；`cdn2` 根路径 404，`cdn` 的 HTTPS 证书为自签，暂不能直接切换。
+- iOS 解析器已支持 `#fragment` 优先、旧 Query 回退；落地页迁到 HTTPS 后，`shareURL` 会自动生成 `https://.../#...`，敏感参数不再进入 CDN Query 日志。
 
 iOS：`OtherUserService.shareURL`（补全 `dc/uid/dm`），`ShareQRSheet`。
 

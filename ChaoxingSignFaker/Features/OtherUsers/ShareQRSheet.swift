@@ -71,7 +71,7 @@ struct ShareQRSheet: View {
                         Label("安全提示", systemImage: "exclamationmark.shield")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Color.appDanger)
-                        Text("该二维码等同于账号密码，任何人获得后都可以使用你的学习通会话。请当面分享，切勿发到群聊或公开网络。")
+                        Text("该二维码等同于账号密码，任何人获得后都可以使用你的学习通会话。请当面扫码，不要把链接发到群聊或公开网络。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)

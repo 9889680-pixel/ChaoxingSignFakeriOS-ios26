@@ -22,7 +22,14 @@ enum ImportStatus: String {
 enum OtherUserService {
     static func parseImportURL(_ url: URL) -> OtherUserShared? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        let items = components.queryItems ?? []
+        let fragmentItems = queryItems(from: components.fragment)
+        let queryItems = components.queryItems ?? []
+        let items: [URLQueryItem]
+        if hasImportFields(fragmentItems) {
+            items = fragmentItems
+        } else {
+            items = queryItems
+        }
         func value(_ name: String) -> String? {
             items.first(where: { $0.name == name })?.value
         }
@@ -58,7 +65,23 @@ enum OtherUserService {
         if !faces.isEmpty {
             items.append(("face", faces.joined(separator: ",")))
         }
-        return Endpoints.shareURL + "?" + PercentCoding.query(items)
+        let separator = Endpoints.shareURL.hasPrefix("https://") ? "#" : "?"
+        return Endpoints.shareURL + separator + PercentCoding.query(items)
+    }
+
+    private static func queryItems(from fragment: String?) -> [URLQueryItem] {
+        guard var value = fragment, !value.isEmpty else { return [] }
+        if value.hasPrefix("?") {
+            value.removeFirst()
+        }
+        var components = URLComponents()
+        components.query = value
+        return components.queryItems ?? []
+    }
+
+    private static func hasImportFields(_ items: [URLQueryItem]) -> Bool {
+        let names = Set(items.map(\.name))
+        return names.contains("phone") && names.contains("pwd") && names.contains("name")
     }
 
     static func qrImage(from string: String, size: CGFloat = 320) -> UIImage? {
