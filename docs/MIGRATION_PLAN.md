@@ -297,7 +297,7 @@ analysisUUID
 
 现状：
 
-- 加密密码与 Cookie 已迁移到 Keychain，使用 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步；`store.json` 只保留账号元数据与配置。
+- 加密密码与 Cookie 已迁移到 Keychain，使用 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步；`store.json` 只保留账号元数据与配置，并用 Keychain 中的 256-bit 密钥 AES-GCM 加密。
 - 启动时会把旧版文件里的凭据迁移到 Keychain，然后清空文件字段。
 - 人脸照片仍在 `face_images`，文件保护 `.complete`，目录排除备份。
 - 不写系统日志；错误信息不回显敏感参数。
@@ -307,7 +307,7 @@ analysisUUID
 
 - 可选 Face ID / Touch ID 解锁。
 - 分享链接加版本号与 HMAC 签名，支持过期；服务端兼容期双读。
-- 未签名构建（如 `CODE_SIGNING_ALLOWED=NO`）无法访问 Keychain，凭据回退到受保护文件；正式分发必须使用签名构建。
+- 未签名构建（如 `CODE_SIGNING_ALLOWED=NO`）无法访问 Keychain；旧明文文件仍可读取，但不能写入新的加密 store，正式分发必须使用签名构建。
 
 ---
 
@@ -320,7 +320,7 @@ analysisUUID
 | R3 | 人脸 `signToken` | 中 | 已实现 RSA 公钥运算与 signToken；真实账号尚未回归 | 合成 RSA 密钥验证；真机带 `clientId` 账号回归 | 带 `clientId` 的账号人脸签到成功 |
 | R4 | 验证码无本地识别 | 中 | 手动滑块可用但体验差、批量慢 | M6 Core ML 转换 + 阈值/NMS 复刻 | 自动通过率 ≥ Android 版 |
 | R5 | 分享链接泄露 | 高 | URL 含可逆密码与设备身份 | 明示警告；分享页遮挡；M5 签名/过期 | 安全评审通过 |
-| R6 | 凭据落盘 | 中 | 已迁移 Keychain；未签名 CI 会回退到文件 | 正式构建使用签名；文件保护兜底；后续加生物识别 | 签名构建下无明文凭据 |
+| R6 | 凭据落盘 | 中 | 已迁移 Keychain；store 整包加密；未签名 CI 无法写入新 store | 正式构建使用签名；文件保护兜底；后续加生物识别 | 签名构建下无明文凭据 |
 | R7 | App Store 审核 | 高 | 自动签到/保管第三方账号可能违反 5.2.1、2.5.2 或学习通 ToS | 优先 TestFlight/Ad Hoc；准备合规说明；必要时仅开源不分发 | 法务/审核结论 |
 | R8 | AGPL 与 App Store 条款冲突 | 高 | AGPL §10 与 Apple DRM/使用限制存在已知张力 | 发布源码；法律意见；考虑非 App Store 分发 | 法务意见书 |
 | R9 | IM protobuf 逆向失效 | 中 | Easemob 消息格式可能变 | 纯 REST；协议版本探测；失败降级为手动签到 | 群聊签到在真机可用 |

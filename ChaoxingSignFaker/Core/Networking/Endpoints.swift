@@ -37,8 +37,6 @@ enum Endpoints {
     static let imKey = "SL2(M/eD"
 
     static let shareURL = "http://cdn.aquamarine5.fun/"
-    static let supabase = "https://zpkavhhjdtghljleztpb.supabase.co/rest/v1"
-    static let supabaseKey = "sb_publishable_dFuI4bOoYPlDozMXOGKgPg_cCQ0o22B"
 
     static func url(_ base: String, _ items: [(String, String)]) -> URL {
         PercentCoding.url(base: base, query: items)

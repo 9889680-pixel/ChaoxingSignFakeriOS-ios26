@@ -1,6 +1,9 @@
 import Foundation
+import CryptoKit
 
 enum Persistence {
+    private static let magic = Data([0x43, 0x53, 0x46, 0x31, 0x0A])
+
     static var directoryURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("ChaoxingSignFaker", isDirectory: true)
@@ -15,8 +18,21 @@ enum Persistence {
             return StoredData.empty()
         }
         do {
-            let data = try Data(contentsOf: fileURL)
-            return try JSONDecoder().decode(StoredData.self, from: data)
+            let raw = try Data(contentsOf: fileURL)
+            let plaintext: Data
+            if raw.starts(with: magic) {
+                guard let decrypted = decrypt(raw) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                plaintext = decrypted
+            } else {
+                plaintext = raw
+            }
+            let store = try JSONDecoder().decode(StoredData.self, from: plaintext)
+            if !raw.starts(with: magic) {
+                save(store)
+            }
+            return store
         } catch {
             let timestamp = Int(Date().timeIntervalSince1970)
             let backup = directoryURL.appendingPathComponent("store.corrupt-\(timestamp).json")
@@ -43,7 +59,8 @@ enum Persistence {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             let data = try encoder.encode(store)
-            try data.write(to: fileURL, options: [.atomic])
+            guard let encrypted = encrypt(data) else { return }
+            try encrypted.write(to: fileURL, options: [.atomic])
             #if os(iOS)
             try? FileManager.default.setAttributes(
                 [.protectionKey: FileProtectionType.complete],
@@ -55,6 +72,26 @@ enum Persistence {
             print("Store save failed: \(error)")
             #endif
         }
+    }
+
+    private static func encrypt(_ data: Data) -> Data? {
+        guard let keyData = KeychainStore.storeKey() else { return nil }
+        let key = SymmetricKey(data: keyData)
+        guard let sealed = try? AES.GCM.seal(data, using: key),
+              let combined = sealed.combined else {
+            return nil
+        }
+        return magic + combined
+    }
+
+    private static func decrypt(_ data: Data) -> Data? {
+        guard data.starts(with: magic) else { return nil }
+        guard let keyData = KeychainStore.storeKey() else { return nil }
+        let key = SymmetricKey(data: keyData)
+        guard let box = try? AES.GCM.SealedBox(combined: Data(data.dropFirst(magic.count))) else {
+            return nil
+        }
+        return try? AES.GCM.open(box, using: key)
     }
 
     static func faceDirectory() -> URL {

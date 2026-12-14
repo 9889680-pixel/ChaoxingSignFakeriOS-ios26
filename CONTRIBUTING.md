@@ -17,7 +17,7 @@ xcodebuild \
   build
 ```
 
-> 模拟器构建会做 ad-hoc 签名，Keychain 可用。若在 CI 里显式设置 `CODE_SIGNING_ALLOWED=NO`，Keychain 会返回 `errSecMissingEntitlement`，凭据回退到受保护文件。
+> 模拟器构建会做 ad-hoc 签名，Keychain 可用。若在 CI 里显式设置 `CODE_SIGNING_ALLOWED=NO`，Keychain 会返回 `errSecMissingEntitlement`；此时不能写入新的加密 store，旧明文文件仍可读取，正式验证必须使用签名构建。
 
 ## 本地验证
 

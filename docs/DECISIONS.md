@@ -118,7 +118,7 @@
 
 **决策**：
 
-- `Application Support/ChaoxingSignFaker/store.json`，`Codable`，原子写。
+- `Application Support/ChaoxingSignFaker/store.json`，`Codable`，atomic 写，使用 Keychain 中的随机 256-bit 密钥做 AES-GCM 整包加密。
 - 不使用 `UserDefaults` 保存业务数据。
 - 自定义容错解码：缺失字段取默认值，未知字段忽略。
 - 解码失败时备份为 `store.corrupt-<ts>.json`，再返回空数据，绝不静默覆盖。
@@ -128,7 +128,7 @@
 
 - 数据结构可读、易迁移；升级不丢账号。
 - 大文件全量重写（当前数据量 < 100KB，可接受）；未来可切 SQLite/SwiftData。
-- 文件只存元数据与会话标识；加密密码与 Cookie 的存储见 ADR-016。
+- 文件只存元数据与会话标识；加密密码、Cookie 和 store 加密密钥见 ADR-016。
 
 ---
 
@@ -283,14 +283,14 @@
 **决策**：
 
 - `KeychainStore` 以手机号为 account 保存 `{encryptedPassword, cookies}`，service 固定，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步。
-- `store.json` 只保留账号元数据、配置、收藏、统计；`AppModel.save` 先写 Keychain，成功后再写去掉秘密字段的副本。
+- `store.json` 只保留账号元数据、配置、收藏、统计；`AppModel.save` 先写 Keychain，成功后再写去掉秘密字段的副本；文件整体再用 Keychain 中的 256-bit 密钥 AES-GCM 加密。
 - 启动时 `hydrate` 从 Keychain 回填；旧版本文件里的凭据会迁移到 Keychain，然后清空文件字段。
-- 未签名构建（`CODE_SIGNING_ALLOWED=NO`）无法访问 Keychain，此时保留文件内凭据作为回退；正式分发必须使用签名构建。
+- 未签名构建（`CODE_SIGNING_ALLOWED=NO`）无法访问 Keychain；旧明文文件仍可读取，但不能写入新的加密 store，正式验证必须使用签名构建。
 
 **后果**：
 
 - 签名构建下，明文文件里不再出现密码和 Cookie。
-- Keychain 写入失败会回退到受保护文件，不会静默丢账号。
+- Keychain 写入失败不会回退到明文；已写入的加密文件保持，旧明文文件不会被新数据覆盖。
 - 可选 Face ID / Touch ID 解锁尚未实现；分享链接签名/过期也待后续。
 
 ---

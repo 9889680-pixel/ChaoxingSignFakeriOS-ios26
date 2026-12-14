@@ -107,6 +107,41 @@ enum KeychainStore {
         }
     }
 
+    private static let storeKeyService = "org.aquamarine5.brainspark.chaoxingsignfaker.ios.store-key"
+    private static let storeKeyAccount = "master"
+
+    static func storeKey() -> Data? {
+        var query = storeKeyBaseQuery()
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+           let data = item as? Data {
+            return data
+        }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            return nil
+        }
+        let key = Data(bytes)
+        var addQuery = storeKeyBaseQuery()
+        addQuery[kSecValueData as String] = key
+        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        addQuery[kSecAttrSynchronizable as String] = kCFBooleanFalse as Any
+        guard SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess else {
+            return nil
+        }
+        return key
+    }
+
+    private static func storeKeyBaseQuery() -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: storeKeyService,
+            kSecAttrAccount as String: storeKeyAccount
+        ]
+    }
+
     private static func baseQuery(phone: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
