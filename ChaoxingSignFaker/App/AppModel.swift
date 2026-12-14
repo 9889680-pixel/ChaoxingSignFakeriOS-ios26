@@ -23,6 +23,7 @@ final class AppModel {
     var showImportSheet = false
     var lastRefresh = Date()
     var showLoginRequired = false
+    private var isDemoMode = false
 
     init() {
         var loaded = Persistence.load()
@@ -444,6 +445,7 @@ final class AppModel {
     }
 
     func save() {
+        guard !isDemoMode else { return }
         let storedInKeychain = KeychainStore.saveAll(data)
         let diskData = storedInKeychain ? KeychainStore.strippedCopy(data) : data
         Persistence.save(diskData)
@@ -462,9 +464,20 @@ final class AppModel {
     }
 
     #if DEBUG
+    func enterDemoMode() {
+        isDemoMode = true
+        _ = seedDemoIfRequested(force: true)
+        phase = .main
+    }
+
     private func seedDemoIfRequested() -> Bool {
+        seedDemoIfRequested(force: false)
+    }
+
+    private func seedDemoIfRequested(force: Bool) -> Bool {
         let arguments = ProcessInfo.processInfo.arguments
-        guard arguments.contains("--ui-demo") else { return false }
+        guard force || arguments.contains("--ui-demo") else { return false }
+        isDemoMode = true
         let profile = UserProfile(
             uid: 10001,
             fid: 1001,

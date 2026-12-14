@@ -83,7 +83,7 @@ xcrun simctl launch booted org.aquamarine5.brainspark.chaoxingsignfaker.ios --ui
 
 可以叠加 `--tab-other`、`--tab-settings`，或者用 `--screen-course`、`--screen-location`、`--screen-password`、`--screen-photo`、`--screen-gesture`、`--screen-qr` 直接打开某个页面。
 
-演示数据只在 `#if DEBUG` 分支里，Release 不会带上。
+演示数据只在 `#if DEBUG` 分支里，Release 不会带上；演示模式不会写入正式存储或 Keychain。登录页也有「浏览演示界面」按钮，效果相同。
 
 ## 代码结构
 
