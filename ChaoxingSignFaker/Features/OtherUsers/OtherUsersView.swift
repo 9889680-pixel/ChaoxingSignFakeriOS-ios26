@@ -136,6 +136,10 @@ struct OtherUsersView: View {
                         }
                         Spacer()
                         Menu {
+                            Button("以此账号查看课程") {
+                                Task { await app.enterCloneSession(phoneNumber: session.phoneNumber) }
+                            }
+                            .disabled(app.isCloneSession)
                             Button("分享二维码") { shareSession = session }
                             Button("重置设备码") { resetTarget = session }
                             Divider()

@@ -23,12 +23,12 @@
 - 设置：自定义 UA 和包名、跳过签到前检查、收藏位置、本地统计
 - iPad 内容限宽 / 课程双列、基础 Dynamic Type、VoiceOver 标签与手势数字输入替代
 - 群聊签到：Easemob token、群列表、历史消息 protobuf 解析、从群消息打开签到
+- 克隆登录：临时用代签账号的会话查看课程/签到，退出恢复自己的会话，不写盘
 - 深链 `cxsignfaker://import`
 
 ## 还没做
 
 - 验证码自动识别。Android 用 ONNX 模型预测滑块位置，iOS 目前只有手动滑块。
-- 克隆登录。Android 版把代签用户的会话放在内存里，退出即失效；iOS 没有做。
 - 排行榜上传和应用自更新。iOS 版不连接远端统计，更新走 App Store 或 TestFlight。
 - Android 的 CDN + Host 覆盖路由。iOS 直接访问 `mobilelearn.chaoxing.com`，极端网络下可能不如 Android 稳。
 - iPad 专属分栏/多任务布局，以及完整 VoiceOver（手势盘仍需可见操作）。

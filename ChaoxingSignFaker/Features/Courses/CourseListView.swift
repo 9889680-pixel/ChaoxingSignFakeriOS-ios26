@@ -9,6 +9,9 @@ struct CourseListView: View {
         ScrollView {
             VStack(spacing: 18) {
                 header
+                if app.isCloneSession {
+                    cloneBanner
+                }
                 quickActions
                 imEntry
                 coursesSection
@@ -75,6 +78,29 @@ struct CourseListView: View {
             }
         }
         .padding(.top, 12)
+    }
+
+    private var cloneBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.crop.circle.badge.clock")
+                .foregroundStyle(Color.appOrange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("克隆会话")
+                    .font(.caption.weight(.semibold))
+                Text("正在以 \(app.displayName) 的账号查看课程，退出后恢复你自己")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("退出") {
+                app.exitCloneSession()
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color.appOrange)
+        }
+        .padding(10)
+        .background(Color.appOrange.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var greeting: String {

@@ -20,6 +20,7 @@ final class AppModel {
     var selectedTab: AppTab = .sign
     var otherUserClients: [String: ChaoxingClient] = [:]
     private var imConfigCache: [String: IMConfig] = [:]
+    private var cloneBackup: (client: ChaoxingClient, courses: [ChaoxingCourse], route: [Route])?
     var pendingImport: OtherUserShared?
     var showImportSheet = false
     var lastRefresh = Date()
@@ -365,6 +366,44 @@ final class AppModel {
         save()
     }
 
+    var isCloneSession: Bool { client?.isCloneSession == true }
+
+    func enterCloneSession(phoneNumber: String) async {
+        guard cloneBackup == nil, let original = client else { return }
+        guard let stored = data.otherUsers.first(where: { $0.phoneNumber == phoneNumber }) else {
+            toast = ToastMessage(text: "找不到这个代签账号", isError: true)
+            return
+        }
+        do {
+            let clone = try await AuthService.restoreClient(
+                from: stored,
+                clientInfo: clientInfo,
+                installation: data.installation,
+                isCloneSession: true
+            )
+            cloneBackup = (original, courses, route)
+            client = clone
+            courses = []
+            activitiesByCourse.removeAll()
+            route = []
+            selectedTab = .sign
+            await loadCourses()
+            toast = ToastMessage(text: "已进入 \(clone.profile?.name ?? "对方") 的克隆会话", isError: false)
+        } catch {
+            toast = ToastMessage(text: message(for: error), isError: true)
+        }
+    }
+
+    func exitCloneSession() {
+        guard let backup = cloneBackup else { return }
+        client = backup.client
+        courses = backup.courses
+        route = backup.route
+        cloneBackup = nil
+        activitiesByCourse.removeAll()
+        toast = ToastMessage(text: "已退出克隆会话", isError: false)
+    }
+
     func imConfig() async throws -> IMConfig {
         guard let client else { throw AppError.sessionExpired }
         if let cached = imConfigCache[client.phoneNumber] { return cached }
@@ -476,7 +515,7 @@ final class AppModel {
     }
 
     func save() {
-        guard !isDemoMode else { return }
+        guard !isDemoMode, !isCloneSession else { return }
         let storedInKeychain = KeychainStore.saveAll(data)
         let diskData = storedInKeychain ? KeychainStore.strippedCopy(data) : data
         Persistence.save(diskData)
