@@ -546,6 +546,7 @@ iOS：`signPassword/checkPasswordCode`、`PasswordSignView`。
 | `[face]<msg>` | 人脸拒绝 | `.face(msg)` |
 | `faceFail_<n>` | 活体/人脸失败 | 自动带 `faceFailCode=n&faceFailConfirmed=1` 重试一次 |
 | `签到环境异常，请重新进入签到页` | 人脸照片重复（内容相似） | 重新裁剪/旋转/压缩并上传，再算 `faceEnc`/`faceCode` 重试一次；仍失败提示换照片 |
+| `同一设备不允许重复签到` | 当前账号的 `deviceCode` 已被服务端判重 | 重置**当前账号**设备码，保留会话重试一次 |
 | `errorLocation_<米>` | 位置超范围 | `.wrongPosition`，并收紧抖动 |
 | `fail-need-qrcode` | 缺少 enc | 通用错误（提示重新扫码） |
 | `签到失败，请重新扫描。` | 二维码过期 | `.qrExpired` |

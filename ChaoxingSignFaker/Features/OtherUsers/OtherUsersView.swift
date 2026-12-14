@@ -129,6 +129,9 @@ struct OtherUsersView: View {
                                 if session.isObsoleteSession {
                                     Pill(text: "会话过期", color: .appDanger)
                                 }
+                                if session.isDeviceCodeDuplicatedSignBefore {
+                                    Pill(text: "设备码已重置", color: .appWarning)
+                                }
                             }
                             Text(session.maskedPhone)
                                 .font(.caption)

@@ -109,6 +109,7 @@ final class AppModel {
             client = newClient
             let session = await newClient.storedSession(isObsolete: false)
             data.loginSession = session
+            ensureUniqueDeviceCode(for: newClient)
             data.agreeTerms = true
             save()
             prefillPhone = phone
@@ -152,6 +153,7 @@ final class AppModel {
                         installation: data.installation
                     )
                     self.client = restored
+                    ensureUniqueDeviceCode(for: restored)
                     courses = try await CourseService.fetchCourses(client: restored)
                 } catch {
                     showLoginRequired = true
@@ -232,9 +234,11 @@ final class AppModel {
     func client(for account: AccountChoice) async throws -> ChaoxingClient {
         if account.isSelf {
             guard let client else { throw AppError.sessionExpired }
+            ensureUniqueDeviceCode(for: client)
             return client
         }
         if let cached = otherUserClients[account.id] {
+            ensureUniqueDeviceCode(for: cached)
             return cached
         }
         guard let stored = data.otherUsers.first(where: { $0.phoneNumber == account.id }) else {
@@ -246,6 +250,7 @@ final class AppModel {
                 clientInfo: clientInfo,
                 installation: data.installation
             )
+            ensureUniqueDeviceCode(for: created)
             otherUserClients[account.id] = created
             let updated = await created.storedSession(isObsolete: false)
             if let index = data.otherUsers.firstIndex(where: { $0.phoneNumber == account.id }) {
@@ -260,6 +265,35 @@ final class AppModel {
             }
             throw error
         }
+    }
+
+    private func ensureUniqueDeviceCode(for client: ChaoxingClient) {
+        guard !client.isCloneSession else { return }
+        var used = Set<String>()
+        if let session = data.loginSession,
+           session.phoneNumber != client.phoneNumber,
+           !session.deviceCode.isEmpty {
+            used.insert(session.deviceCode)
+        }
+        for session in data.otherUsers where session.phoneNumber != client.phoneNumber {
+            if !session.deviceCode.isEmpty {
+                used.insert(session.deviceCode)
+            }
+        }
+        guard client.deviceCode.isEmpty || used.contains(client.deviceCode) else { return }
+
+        let code = DeviceInfoBuilder.randomDeviceCode()
+        client.deviceCode = code
+        if data.loginSession?.phoneNumber == client.phoneNumber {
+            data.loginSession?.deviceCode = code
+            data.loginSession?.isNotRandomizedDeviceCode = false
+            data.loginSession?.isDeviceCodeDuplicatedSignBefore = false
+        } else if let index = data.otherUsers.firstIndex(where: { $0.phoneNumber == client.phoneNumber }) {
+            data.otherUsers[index].deviceCode = code
+            data.otherUsers[index].isNotRandomizedDeviceCode = false
+            data.otherUsers[index].isDeviceCodeDuplicatedSignBefore = false
+        }
+        save()
     }
 
     func switchFID(_ fid: Int) {
