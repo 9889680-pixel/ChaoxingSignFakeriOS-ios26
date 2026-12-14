@@ -50,3 +50,11 @@ xcodebuild \
 2. 涉及的协议/接口；
 3. 验证方式（模拟器、真机或本地工具）；
 4. 是否影响已有的签到类型或代签数据。
+
+## 发布
+
+- 推送 `v1.0.0` 这类 tag 会创建正式 Release
+- 推送 `v1.0.0-test.1`、`v1.0.0-rc.1` 这类 tag 会创建 Pre-release
+- Release 资产是未签名 IPA，用户自行签名后安装
+- Workflow 不需要证书、private key 或 provisioning profile secrets
+- 构建产物只上传到 GitHub Release，不使用 `actions/upload-artifact`，任务结束前会清理构建目录

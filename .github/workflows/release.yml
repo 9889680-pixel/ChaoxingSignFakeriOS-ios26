@@ -1,0 +1,153 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUNDLE_ID: cn.whohh.chaoxingsignfaker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          fi
+          xcodebuild -version
+
+      - name: Resolve version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          BASE_VERSION="${VERSION%%-*}"
+          if ! printf '%s' "$BASE_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Tag must look like v1.2.3 or v1.2.3-test.1"
+            exit 1
+          fi
+          if printf '%s' "$VERSION" | grep -q -- '-'; then
+            PRERELEASE=true
+          else
+            PRERELEASE=false
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BASE_VERSION=$BASE_VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "PRERELEASE=$PRERELEASE" >> "$GITHUB_ENV"
+          echo "Resolved $TAG -> version $BASE_VERSION build ${GITHUB_RUN_NUMBER}, prerelease=$PRERELEASE"
+
+      - name: Build unsigned IPA
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/DerivedData"
+          rm -rf "$DERIVED_DATA"
+          xcodebuild -quiet \
+            -project ChaoxingSignFaker.xcodeproj \
+            -scheme ChaoxingSignFaker \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= \
+            CODE_SIGN_STYLE=Automatic \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_PREVIEWS=NO \
+            MARKETING_VERSION="$BASE_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            -parallelizeTargets \
+            -jobs "$(sysctl -n hw.ncpu)" \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log"
+          APP="$(find "$DERIVED_DATA/Build/Products/Release-iphoneos" -maxdepth 1 -name 'ChaoxingSignFaker.app' | head -n 1)"
+          if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+            echo "::error::Built app was not found"
+            exit 1
+          fi
+          APP_BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+          APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
+          APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
+          if [ "$APP_BUNDLE" != "$BUNDLE_ID" ] || [ "$APP_VERSION" != "$BASE_VERSION" ] || [ "$APP_BUILD" != "$BUILD_NUMBER" ]; then
+            echo "::error::Built app metadata mismatch: bundle=$APP_BUNDLE version=$APP_VERSION build=$APP_BUILD"
+            exit 1
+          fi
+          IPA_DIR="$RUNNER_TEMP/ipa"
+          RELEASE_DIR="$RUNNER_TEMP/release"
+          rm -rf "$IPA_DIR" "$RELEASE_DIR"
+          mkdir -p "$IPA_DIR/Payload" "$RELEASE_DIR"
+          cp -R "$APP" "$IPA_DIR/Payload/"
+          IPA_NAME="ChaoxingSignFaker-${VERSION}-unsigned.ipa"
+          (
+            cd "$IPA_DIR"
+            ditto -c -k --sequesterRsrc --keepParent Payload "$RELEASE_DIR/$IPA_NAME"
+          )
+          DSYM="$(find "$DERIVED_DATA/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.dSYM' | head -n 1)"
+          if [ -n "$DSYM" ] && [ -d "$DSYM" ]; then
+            ditto -c -k --sequesterRsrc --keepParent "$DSYM" "$RELEASE_DIR/ChaoxingSignFaker-${VERSION}-unsigned.dSYMs.zip"
+          fi
+          (
+            cd "$RELEASE_DIR"
+            if [ -f "ChaoxingSignFaker-${VERSION}-unsigned.dSYMs.zip" ]; then
+              shasum -a 256 "$IPA_NAME" "ChaoxingSignFaker-${VERSION}-unsigned.dSYMs.zip" > SHA256SUMS
+            else
+              shasum -a 256 "$IPA_NAME" > SHA256SUMS
+            fi
+          )
+          IPA_INSPECT="$RUNNER_TEMP/ipa-inspect"
+          rm -rf "$IPA_INSPECT"
+          mkdir -p "$IPA_INSPECT"
+          unzip -q "$RELEASE_DIR/$IPA_NAME" -d "$IPA_INSPECT"
+          test -d "$IPA_INSPECT/Payload/ChaoxingSignFaker.app"
+          echo "Release files:"
+          ls -lh "$RELEASE_DIR"
+
+      - name: Publish release
+        run: |
+          set -euo pipefail
+          RELEASE_DIR="$RUNNER_TEMP/release"
+          IPA="$RELEASE_DIR/ChaoxingSignFaker-${VERSION}-unsigned.ipa"
+          DYSM="$RELEASE_DIR/ChaoxingSignFaker-${VERSION}-unsigned.dSYMs.zip"
+          SHA="$RELEASE_DIR/SHA256SUMS"
+          ASSETS=("$IPA" "$SHA")
+          if [ -f "$DYSM" ]; then
+            ASSETS=("$IPA" "$DYSM" "$SHA")
+          fi
+          BODY="未签名 IPA，请使用自己的证书签名后安装（AltStore / TrollStore / Sideloadly）；签名前无法在普通设备上直接安装"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${ASSETS[@]}" --clobber
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release edit "$GITHUB_REF_NAME" --prerelease --notes "$BODY"
+            else
+              gh release edit "$GITHUB_REF_NAME" --latest --notes "$BODY"
+            fi
+          else
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$BODY" --target "$GITHUB_SHA" --prerelease
+            else
+              gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$BODY" --target "$GITHUB_SHA" --latest
+            fi
+            gh release upload "$GITHUB_REF_NAME" "${ASSETS[@]}" --clobber
+          fi
+
+      - name: Cleanup
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/DerivedData" "$RUNNER_TEMP/ipa" "$RUNNER_TEMP/ipa-inspect" "$RUNNER_TEMP/release" "$RUNNER_TEMP/build.log"
