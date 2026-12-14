@@ -25,6 +25,8 @@ final class AppModel {
     var showLoginRequired = false
     private var isDemoMode = false
 
+    var isDemoActive: Bool { isDemoMode }
+
     init() {
         var loaded = Persistence.load()
         let hadInlineSecrets = KeychainStore.hasInlineSecrets(loaded)

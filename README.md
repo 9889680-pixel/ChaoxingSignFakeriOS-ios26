@@ -83,7 +83,7 @@ xcrun simctl launch booted org.aquamarine5.brainspark.chaoxingsignfaker.ios --ui
 
 可以叠加 `--tab-other`、`--tab-settings`，或者用 `--screen-course`、`--screen-location`、`--screen-password`、`--screen-photo`、`--screen-gesture`、`--screen-qr` 直接打开某个页面。
 
-演示数据只在 `#if DEBUG` 分支里，Release 不会带上；演示模式不会写入正式存储或 Keychain。登录页也有「浏览演示界面」按钮，效果相同。
+演示数据只在 `#if DEBUG` 分支里，Release 不会带上；演示模式不会写入正式存储或 Keychain。登录页也有「浏览演示界面」按钮，效果相同。演示模式下扫描测试二维码会直接进入演示的二维码签到页，方便真机验收相机与 UI。
 
 ## 代码结构
 
@@ -138,7 +138,7 @@ App Store 审核和 AGPL 许可证都有不确定性。真要分发，建议先�
 
 ## 验证情况
 
-已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过，iPhone 与 iPad 均跑过演示数据。
+已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过，iPhone 与 iPad 均跑过演示数据；iPhone 12 Pro 真机相机扫码测试通过。
 
 没有验证的：真实账号的完整签到、真机相机 / 定位 / 相册、多账号连续签到、真实账号带 `clientId` 的人脸签到、IM。
 
