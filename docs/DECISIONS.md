@@ -128,7 +128,7 @@
 
 - 数据结构可读、易迁移；升级不丢账号。
 - 大文件全量重写（当前数据量 < 100KB，可接受）；未来可切 SQLite/SwiftData。
-- 仍不是加密存储；Keychain 迁移见 ADR-016。
+- 文件只存元数据与会话标识；加密密码与 Cookie 的存储见 ADR-016。
 
 ---
 
@@ -257,37 +257,41 @@
 
 ---
 
-## ADR-015 人脸 `signToken` 暂缓
+## ADR-015 人脸 `signToken`：自实现 RSA 公钥运算
 
-**背景**：Android 的 `faceResult` 在账号有 `clientId` 时，会用 Chaoxing RSA 公钥对 `clientId` 做**公钥运算**（PKCS#1 type 1 解析）得到 `{cid, sc}`，再生成 `signToken`。iOS Security 框架只支持私钥解密，公钥不能直接 decrypt；需要自实现 1024 位大整数 modPow。
+**背景**：`faceResult` 在账号有 `clientId` 时，需要用 Chaoxing RSA 公钥对 `clientId` 做公钥运算（PKCS#1 type 1 解析）得到 `{cid, sc}`，再生成 `signToken`。Security 框架只支持私钥解密，公钥不能直接 decrypt。
 
 **决策**：
 
-- v1 提交不含 `signToken` 的 `faceResult`，其余字段完整。
-- 把该缺口作为已知限制（R3）记录。
-- M5 实现最小 BigInt（limbs + modPow）或寻找可审计的轻量实现，生成 `signToken`。
+- 新增 `BigUInt`（32 位 limb、加减乘、按位取模、平方-乘 modPow），放在 `Core/Crypto/BigUInt.swift`。
+- `Crypto.decryptClientID` 解析 SPKI/PKCS#1 公钥，对 `clientId` 做 `m = c^e mod n`，再按 PKCS#1 v1.5 type 1 去填充，解析 JSON。
+- `FaceService.buildFaceResult` 按 Android 的 key 排序拼接 `LiveDetectionStatus/collectStatus/currentFaceId/cxtime/cxcid`，追加 `sc`，MD5 得到 `signToken`。
+- 用 openssl 生成 1024 位 RSA 密钥、私钥签名构造 `clientId`，验证解密和 token 拼接；真实账号尚未回归。
 
 **后果**：
 
-- 部分账号（有 `clientId` 且服务端强校验）人脸签到可能失败。
-- 不影响位置/二维码/拍照/手势/签到码的主流程。
+- 带 `clientId` 的账号可以提交完整的 `faceResult`。
+- 公钥运算只在人脸签到时执行一次，1024 位、e=65537 的性能可接受。
+- 若学习通更换密钥或填充方式，`decryptClientID` 会返回 nil，此时回退为不带 `signToken` 的 `faceResult`，不影响其他签到类型。
 
 ---
 
-## ADR-016 凭据后续迁移 Keychain
+## ADR-016 凭据迁移 Keychain
 
-**背景**：当前密码是学习通传输加密格式（可逆），与 Cookie 一起存在受保护文件内。文件保护 + 排除备份已降低风险，但仍不如 Keychain。
+**背景**：密码是学习通传输加密格式（可逆），与 Cookie 一起存在受保护文件内。文件保护 + 排除备份已降低风险，但不如 Keychain。
 
 **决策**：
 
-- v1 保持文件存储（与 Android 语义一致，便于分享链接读取加密密码）。
-- M5 迁移：Keychain 保存「加密密码 + Cookie」，JSON 不再落密码；启动时按需读取；Keychain 不可用则拒绝自动登录。
-- 可选 Face ID 解锁。
+- `KeychainStore` 以手机号为 account 保存 `{encryptedPassword, cookies}`，service 固定，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步。
+- `store.json` 只保留账号元数据、配置、收藏、统计；`AppModel.save` 先写 Keychain，成功后再写去掉秘密字段的副本。
+- 启动时 `hydrate` 从 Keychain 回填；旧版本文件里的凭据会迁移到 Keychain，然后清空文件字段。
+- 未签名构建（`CODE_SIGNING_ALLOWED=NO`）无法访问 Keychain，此时保留文件内凭据作为回退；正式分发必须使用签名构建。
 
 **后果**：
 
-- v1 有明确的残留风险，已在 README 与风险表披露。
-- 迁移需要兼容旧数据：读取 JSON 密码 → 写入 Keychain → 清空 JSON 字段。
+- 签名构建下，明文文件里不再出现密码和 Cookie。
+- Keychain 写入失败会回退到受保护文件，不会静默丢账号。
+- 可选 Face ID / Touch ID 解锁尚未实现；分享链接签名/过期也待后续。
 
 ---
 

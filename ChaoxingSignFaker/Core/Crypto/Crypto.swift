@@ -188,6 +188,51 @@ enum Crypto {
         return output
     }
 
+    static func decryptClientID(_ clientID: String, publicKeyBase64: String) -> JSONMap? {
+        guard let encrypted = Data(base64Encoded: clientID),
+              let components = rsaPublicComponents(publicKeyBase64: publicKeyBase64) else {
+            return nil
+        }
+        let blockSize = (components.modulus.bitCount + 7) / 8
+        let ciphertext = BigUInt(data: encrypted)
+        guard ciphertext < components.modulus else { return nil }
+        let plaintext = BigUInt.modPow(
+            base: ciphertext,
+            exponent: components.exponent,
+            modulus: components.modulus
+        )
+        guard let block = plaintext.data(byteCount: blockSize),
+              block.count > 2,
+              block[0] == 0,
+              block[1] == 1 else {
+            return nil
+        }
+        guard let separator = block.dropFirst(2).firstIndex(of: 0) else { return nil }
+        let padding = block[2..<separator]
+        guard !padding.isEmpty, padding.allSatisfy({ $0 == 0xFF }) else { return nil }
+        let message = block[(separator + 1)...]
+        guard !message.isEmpty, let json = try? JSON.map(Data(message)) else { return nil }
+        return json
+    }
+
+    static func rsaPublicComponents(publicKeyBase64: String) -> (modulus: BigUInt, exponent: BigUInt)? {
+        guard let keyData = Data(base64Encoded: publicKeyBase64),
+              let pkcs1 = pkcs1PublicKey(fromSPKI: keyData) else {
+            return nil
+        }
+        var outer = DERReader(data: pkcs1)
+        guard let sequence = outer.readTLV(tag: 0x30) else { return nil }
+        var inner = DERReader(data: sequence)
+        guard let modulusData = inner.readTLV(tag: 0x02),
+              let exponentData = inner.readTLV(tag: 0x02) else {
+            return nil
+        }
+        return (
+            BigUInt(data: modulusData.trimmingLeadingZeros),
+            BigUInt(data: exponentData.trimmingLeadingZeros)
+        )
+    }
+
     private static func pkcs1PublicKey(fromSPKI data: Data) -> Data? {
         var reader = DERReader(data: data)
         guard let root = reader.readTLV(tag: 0x30) else { return nil }
@@ -232,6 +277,14 @@ private struct DERReader {
 }
 
 extension Data {
+    var trimmingLeadingZeros: Data {
+        var index = startIndex
+        while index < endIndex, self[index] == 0 {
+            index = self.index(after: index)
+        }
+        return Data(self[index...])
+    }
+
     init?(hexString: String) {
         let cleaned = hexString.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard cleaned.count % 2 == 0 else { return nil }

@@ -177,6 +177,8 @@
 | SEC-04 | 分享页 | 明确警告凭据风险；不自动复制 |
 | SEC-05 | 网络 | 仅 HTTPS；无第三方域名（除学习通/分享 CDN） |
 | SEC-06 | 越狱设备 | 不在文档承诺防护；至少不额外泄露 |
+| SEC-07 | Keychain | 签名构建下凭据在 Keychain；`store.json` 无密码/Cookie |
+| SEC-08 | 未签名构建 | Keychain 不可用时回退文件，且有明确说明 |
 
 ### 3.11 无障碍与适配
 
@@ -189,6 +191,15 @@
 | A11Y-05 | 横屏 | iPhone 仅竖屏；iPad 可横屏 |
 
 ---
+
+### 3.12 人脸 / Keychain
+
+| ID | 步骤 | 期望 |
+| --- | --- | --- |
+| FACE-01 | 账号有 `clientId`，触发人脸签到 | `faceResult` 含 `cxcid` 与 `signToken`；服务端返回 `enc` |
+| FACE-02 | 用合成 RSA 密钥做独立 harness | `decryptClientID` 解出 `cid`/`sc`，token 拼接顺序与 Android 一致 |
+| FACE-03 | 旧版本 `store.json` 带密码/Cookie 启动 | 迁移到 Keychain；文件字段清空；账号仍可自动登录 |
+| FACE-04 | 删除代签用户 / 退出登录 | 对应 Keychain item 删除 |
 
 ## 4. 缺陷分级
 

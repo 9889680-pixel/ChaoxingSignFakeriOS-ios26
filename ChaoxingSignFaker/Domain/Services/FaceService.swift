@@ -7,7 +7,7 @@ enum FaceService {
         activeId: Int64,
         referer: String
     ) async throws -> (String, String?) {
-        let faceResult = JSON.compact(buildFaceResult(objectID: objectID))
+        let faceResult = JSON.compact(buildFaceResult(client: client, objectID: objectID))
         let url = Endpoints.url(Endpoints.checkFace, [
             ("activeId", String(activeId)),
             ("faceResult", faceResult)
@@ -45,12 +45,35 @@ enum FaceService {
         return result.data
     }
 
-    private static func buildFaceResult(objectID: String) -> JSONMap {
-        [
+    private static func buildFaceResult(client: ChaoxingClient, objectID: String) -> JSONMap {
+        let cxtime = String(Int64(Date().timeIntervalSince1970 * 1000))
+        var result: JSONMap = [
             "currentFaceId": objectID,
             "LiveDetectionStatus": 1,
             "collectStatus": 1,
-            "cxtime": String(Int64(Date().timeIntervalSince1970 * 1000))
+            "cxtime": cxtime
         ]
+        guard let clientID = client.profile?.clientID,
+              let deviceInfo = Crypto.decryptClientID(
+                  clientID,
+                  publicKeyBase64: DeviceInfoBuilder.publicKeyBase64
+              ),
+              let cxcid = deviceInfo.string("cid"),
+              let secret = deviceInfo.string("sc") else {
+            return result
+        }
+        let fields: [String: String] = [
+            "LiveDetectionStatus": "1",
+            "collectStatus": "1",
+            "currentFaceId": objectID,
+            "cxtime": cxtime,
+            "cxcid": cxcid
+        ]
+        let raw = fields.keys.sorted().map { key in
+            key + (fields[key] ?? "")
+        }.joined() + secret
+        result["cxcid"] = cxcid
+        result["signToken"] = Crypto.md5Hex(raw)
+        return result
     }
 }

@@ -106,7 +106,7 @@
 | 手势签到 | `signGesture` | ✅ | 含旧版 |
 | 签到码签到 | `signPassword` | ✅ | 含旧版 |
 | 验证码 | `CaptchaService` | ✅ | 手动；无模型 |
-| 人脸 enc | `FaceService` | 🟡 | 无 `signToken` |
+| 人脸 enc | `FaceService` + `BigUInt` | ✅ | 含 `signToken`；合成密钥验证 |
 | 人脸图片 | `FaceService` + `FaceGalleryView` | ✅ | 下载/上传/资料图 |
 | 云盘 | `CloudService` | ✅ | multipart、token 缓存 |
 | 代签分享/导入 | `OtherUserService` | ✅ | 设备身份绑定、人脸下载 |
@@ -178,7 +178,7 @@
 
 ## 8. 未覆盖项与补齐顺序
 
-1. **M5**：人脸 `signToken`、Keychain、连续扫码队列、iPad/动态字体、无障碍、容错迁移。
+1. **M5**：连续扫码队列、iPad/动态字体、无障碍、容错迁移（人脸 `signToken`、Keychain 已完成）。
 2. **M6**：IM 群聊、Core ML 验证码、克隆登录、App Intents、课程表推荐、标签。
 3. **M7**：真机矩阵、TestFlight、隐私清单、法务、AGPL 合规、崩溃监控（脱敏）。
 

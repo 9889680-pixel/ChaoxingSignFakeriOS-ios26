@@ -14,9 +14,10 @@ xcodebuild \
   -scheme ChaoxingSignFaker \
   -destination 'platform=iOS Simulator,name=iPhone 16' \
   -configuration Debug \
-  CODE_SIGNING_ALLOWED=NO \
   build
 ```
+
+> 模拟器构建会做 ad-hoc 签名，Keychain 可用。若在 CI 里显式设置 `CODE_SIGNING_ALLOWED=NO`，Keychain 会返回 `errSecMissingEntitlement`，凭据回退到受保护文件。
 
 ## 演示模式
 

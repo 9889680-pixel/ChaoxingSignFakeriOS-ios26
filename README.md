@@ -19,6 +19,7 @@
 - 滑动验证码：手动拖动、刷新、拿到 `validate` 后重放签到
 - 代签用户：生成二维码、扫码或链接导入、删除、重置设备码
 - 人脸照片：保存、上传、从学习通资料获取、签到时复用，最多五张
+- 人脸 `signToken`：解析 `clientId` 的 RSA 公钥运算并生成 `signToken`，合成密钥验证通过
 - 设置：自定义 UA 和包名、跳过签到前检查、收藏位置、本地统计
 - 深链 `cxsignfaker://import`
 
@@ -26,7 +27,6 @@
 
 - 群聊 / IM 签到。Android 版通过 Easemob 的 REST 接口和 protobuf 解析群消息，iOS 还没接。
 - 验证码自动识别。Android 用 ONNX 模型预测滑块位置，iOS 目前只有手动滑块。
-- 人脸 `signToken`。部分账号的 `clientId` 需要额外的 RSA 公钥运算，目前只提交了其余人脸字段，强校验的账号可能失败。
 - 克隆登录。Android 版把代签用户的会话放在内存里，退出即失效；iOS 没有做。
 - 排行榜上传和应用自更新。iOS 版不连接远端统计，更新走 App Store 或 TestFlight。
 - Android 的 CDN + Host 覆盖路由。iOS 直接访问 `mobilelearn.chaoxing.com`，极端网络下可能不如 Android 稳。
@@ -54,7 +54,6 @@ xcodebuild \
   -scheme ChaoxingSignFaker \
   -destination 'platform=iOS Simulator,name=iPhone 16' \
   -configuration Debug \
-  CODE_SIGNING_ALLOWED=NO \
   build
 ```
 
@@ -65,6 +64,8 @@ open ChaoxingSignFaker.xcodeproj
 ```
 
 模拟器没有摄像头和真实定位。扫码页右上角可以用键盘手动输入二维码内容，位置页可以直接点地图选点。
+
+Keychain 需要签名后的 App。Xcode 直接 Run 或上面的模拟器构建会做 ad-hoc 签名；如果显式设置 `CODE_SIGNING_ALLOWED=NO` 跑 CI，Keychain 不可用，凭据会回退到受保护文件。
 
 ## 演示模式
 
@@ -119,7 +120,7 @@ Cookie 没有用 `HTTPCookieStorage`。Android 的 CookieJar 是两层：登录�
 
 密码是学习通自己的传输加密，不是不可逆哈希；分享二维码里带的就是这段密码。请当面分享，不要发到群里。
 
-Keychain 还没做，目前靠文件保护。
+加密密码和 Cookie 存在 Keychain，`store.json` 只保留账号元数据和配置。第一次启动会把旧文件里的凭据迁移到 Keychain，然后清空文件字段。
 
 ## 风险
 
@@ -127,19 +128,17 @@ Keychain 还没做，目前靠文件保护。
 
 CDN 路由没有复刻，部分网络下可能连不上，必要时得用 Network.framework 写原始 HTTP 传输。
 
-人脸 `signToken` 缺失，部分账号的人脸签到会失败。
-
 App Store 审核和 AGPL 许可证都有不确定性。真要分发，建议先走 TestFlight，并找法务确认。
 
 ## 验证情况
 
-已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过。
+已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过。
 
-没有验证的：真实账号的完整签到、真机相机 / 定位 / 相册、多账号连续签到、带 `clientId` 的人脸签到、IM。
+没有验证的：真实账号的完整签到、真机相机 / 定位 / 相册、多账号连续签到、真实账号带 `clientId` 的人脸签到、IM。
 
 ## 后面
 
-先补人脸 `signToken`、Keychain、连续扫码和真机适配，再做 IM 群聊、Core ML 验证码和克隆登录，最后处理 TestFlight 和合规。具体拆分在 [docs/MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md)。
+先补连续扫码、iPad / 无障碍和真机适配，再做 IM 群聊、Core ML 验证码和克隆登录，最后处理 TestFlight 和合规。具体拆分在 [docs/MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md)。
 
 ## 文档
 

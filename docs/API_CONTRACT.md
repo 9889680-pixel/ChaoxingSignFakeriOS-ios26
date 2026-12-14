@@ -631,7 +631,7 @@ GET https://mobilelearn.chaoxing.com/v2/apis/sign/collectionfilephotoEnc?DB_STRA
 
 - 每个账号最多 5 张，记录 `useCount` / `isFailureBefore`。
 
-iOS：`FaceService`、`FaceGalleryView`、`SignFlowModel.faceObjectID`。**未实现 `signToken`**。
+iOS：`FaceService`、`FaceGalleryView`、`SignFlowModel.faceObjectID`。`signToken` 已实现：`Crypto.decryptClientID` 用 `BigUInt` 做 RSA 公钥运算，`FaceService` 按同样的 key 排序拼接并写入 `cxcid`/`signToken`。已用合成 RSA 密钥验证，真实账号尚未回归。
 
 ---
 

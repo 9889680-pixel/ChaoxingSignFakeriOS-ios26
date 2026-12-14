@@ -10,12 +10,12 @@
 
 本次交付不是一个「界面稿」，而是一个**可编译、可运行、已打通登录 → 课程 → 活动 → 五类签到 → 多账号 → 代签导入**的原生 iOS 工程，位于本仓库根目录：
 
-- 53 个 Swift 源文件、约 9,500 行 Swift；`xcodebuild` Debug 与 Release（模拟器、关闭签名）均构建通过。
+- 55 个 Swift 源文件、约 9,900 行 Swift；`xcodebuild` Debug 与 Release（模拟器）均构建通过，模拟器构建为 ad-hoc 签名。
 - 已实现 5 类签到的真实请求构造、结果判定、验证码回填、设备码冲突重试、会话过期重登。
 - 已实现代签用户分享/导入/删除/设备码重置、人脸照片本地库、深链导入。
-- 未实现：IM 群聊签到、验证码本地识别模型、人脸 `signToken`、克隆登录、排行榜上传、自更新。
+- 未实现：IM 群聊签到、验证码本地识别模型、克隆登录、排行榜上传、自更新。
 
-**完整对齐 Android 仍需 8–12 人周**，路线图见 §9。下面把「为什么这样拆、每个 Android 文件去了哪、哪些行为必须逐字复刻、哪些必须刻意改变」讲清楚。
+**完整对齐 Android 仍需 6–9 人周**，路线图见 §9。下面把「为什么这样拆、每个 Android 文件去了哪、哪些行为必须逐字复刻、哪些必须刻意改变」讲清楚。
 
 ---
 
@@ -89,7 +89,7 @@
 3. **默认无遥测**：不接第三方统计；本地计数只存本机；排行榜能力默认关闭。
 4. **失败可恢复**：账号/会话损坏不能导致全部数据丢失；签到失败要能逐账号重试；不复制 Android 的「解析失败即清空」。
 5. **状态显式化**：把 Android 的全局 `instance/cloneInstance/isAlwaysForceSign` 改成显式依赖；签到会话有明确状态机。
-6. **安全边界**：凭据、Cookie、人脸照片属于高敏感数据；文件保护 + 排除备份；后续迁移 Keychain。
+6. **安全边界**：凭据、Cookie、人脸照片属于高敏感数据；凭据在 Keychain，文件只存元数据，人脸照片文件保护 + 排除备份。
 7. **可验证**：每个协议步骤都能在 mock server / 抓包对照下验证；不以「能跑」代替「协议正确」。
 
 ---
@@ -123,7 +123,7 @@
 └──────────────────────────────┬────────────────────────────────┘
                                │
 ┌──────────────────────────────▼────────────────────────────────┐
-│ Persistence（Codable 文件）/ Keychain（M5）/ 文件保护           │
+│ Persistence（Codable 文件）/ Keychain（凭据）/ 文件保护         │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -206,7 +206,7 @@ TabView
 | `api/ChaoxingActivityHelper.kt` | `Domain/Services/ActivityService.swift` | ✅ |
 | `api/ChaoxingSignHelper.kt` | `Domain/Services/ChaoxingSigner.swift`（`SignHelper`） | ✅ |
 | `api/ChaoxingSignRoute.kt` | 无（直接回源） | ⚠️ 有意简化 |
-| `api/ChaoxingFaceHelper.kt` | `Domain/Services/FaceService.swift` | ⚠️ 无 signToken |
+| `api/ChaoxingFaceHelper.kt` | `Domain/Services/FaceService.swift` | ✅（含 signToken） |
 | `api/ChaoxingCloudDriveHelper.kt` | `Domain/Services/CloudService.swift` | ✅ |
 | `api/ChaoxingOtherUserHelper.kt` | `Domain/Services/OtherUserService.swift` | ✅（核心路径） |
 | `api/ChaoxingIMHelper.kt` | 无 | ⏳ M6 |
@@ -297,16 +297,17 @@ analysisUUID
 
 现状：
 
-- Cookie、加密密码、人脸照片均在沙盒文件内；已开文件保护与排除备份。
+- 加密密码与 Cookie 已迁移到 Keychain，使用 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步；`store.json` 只保留账号元数据与配置。
+- 启动时会把旧版文件里的凭据迁移到 Keychain，然后清空文件字段。
+- 人脸照片仍在 `face_images`，文件保护 `.complete`，目录排除备份。
 - 不写系统日志；错误信息不回显敏感参数。
 - 分享 URL 仍是完整凭据（与 Android 相同），UI 明确警告。
 
-M5 计划：
+后续：
 
-- 把「加密密码 + Cookie」迁移到 Keychain（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`、不同步）。
 - 可选 Face ID / Touch ID 解锁。
 - 分享链接加版本号与 HMAC 签名，支持过期；服务端兼容期双读。
-- 关闭文件级明文密码，Keychain 不可用时拒绝自动登录。
+- 未签名构建（如 `CODE_SIGNING_ALLOWED=NO`）无法访问 Keychain，凭据回退到受保护文件；正式分发必须使用签名构建。
 
 ---
 
@@ -316,10 +317,10 @@ M5 计划：
 | --- | --- | --- | --- | --- | --- |
 | R1 | 设备指纹合成被服务端识别 | **严重** | iOS 无法提供 Android ID / MediaDrm / 学习通 APK 签名；合成身份可能触发风控 | 稳定合成身份；保持 UA/字段完整；小范围真机验证；准备降级到官方 App | 10 个真实账号连续 7 天签到无「环境异常」 |
 | R2 | 回源域名被网络封锁 | 高 | Android 通过 data-xxt + Host 绕过部分网络问题 | 先回源；失败可加 Network.framework 原始 HTTP；可配置 CDN 开关 | 目标网络下 preSign 成功率达 99% |
-| R3 | 人脸 `signToken` 缺失 | 高 | 部分账号 `clientId` 存在，服务端可能校验 | M5 实现 RSA 公钥运算（大整数 modPow）生成 signToken | 带 clientId 的账号人脸签到成功 |
+| R3 | 人脸 `signToken` | 中 | 已实现 RSA 公钥运算与 signToken；真实账号尚未回归 | 合成 RSA 密钥验证；真机带 `clientId` 账号回归 | 带 `clientId` 的账号人脸签到成功 |
 | R4 | 验证码无本地识别 | 中 | 手动滑块可用但体验差、批量慢 | M6 Core ML 转换 + 阈值/NMS 复刻 | 自动通过率 ≥ Android 版 |
 | R5 | 分享链接泄露 | 高 | URL 含可逆密码与设备身份 | 明示警告；分享页遮挡；M5 签名/过期 | 安全评审通过 |
-| R6 | 凭据落盘 | 高 | 文件保护仍弱于 Keychain | M5 Keychain 迁移 + 生物识别 | 渗透测试无明文凭据 |
+| R6 | 凭据落盘 | 中 | 已迁移 Keychain；未签名 CI 会回退到文件 | 正式构建使用签名；文件保护兜底；后续加生物识别 | 签名构建下无明文凭据 |
 | R7 | App Store 审核 | 高 | 自动签到/保管第三方账号可能违反 5.2.1、2.5.2 或学习通 ToS | 优先 TestFlight/Ad Hoc；准备合规说明；必要时仅开源不分发 | 法务/审核结论 |
 | R8 | AGPL 与 App Store 条款冲突 | 高 | AGPL §10 与 Apple DRM/使用限制存在已知张力 | 发布源码；法律意见；考虑非 App Store 分发 | 法务意见书 |
 | R9 | IM protobuf 逆向失效 | 中 | Easemob 消息格式可能变 | 纯 REST；协议版本探测；失败降级为手动签到 | 群聊签到在真机可用 |
@@ -350,7 +351,7 @@ M5 计划：
 
 | 里程碑 | 内容 | 预估 |
 | --- | --- | --- |
-| M5 生产加固 | 人脸 `signToken`（RSA 公钥运算）、Keychain、容错迁移、连续扫码、错误恢复、无障碍、iPad | 3–4 周 |
+| M5 生产加固 | 连续扫码、iPad/无障碍、错误恢复、真机矩阵（人脸 `signToken`、Keychain 已完成） | 2–3 周 |
 | M6 能力补齐 | IM 群聊（REST + protobuf）、Core ML 验证码、克隆登录、App Intents/Universal Link、课程表推荐 | 4–5 周 |
 | M7 发布 | 真机矩阵、TestFlight、隐私清单、法务、AGPL 合规、监控（无 PII） | 2–3 周 |
 
@@ -415,9 +416,10 @@ M5 计划：
 - [x] 数据文件保护、排除备份、损坏备份。
 - [x] 深链导入。
 - [ ] 真实账号端到端验证（需测试账号）。
-- [ ] 人脸 `signToken`（M5）。
+- [x] 人脸 `signToken`（合成 RSA 密钥验证）。
 - [ ] IM 群聊（M6）。
-- [ ] Keychain（M5）。
+- [x] Keychain 迁移（签名构建验证）。
+- [ ] 真实账号带 `clientId` 的人脸签到。
 - [ ] 真机相机/定位矩阵（M7）。
 - [ ] 法务/分发结论（M7）。
 
@@ -440,6 +442,8 @@ ChaoxingSignFaker/
 ├── App/SignSession.swift       多账号顺序签到状态机
 ├── Features/Sign/SignFlowModel.swift  单页签到预检/账号/人脸
 ├── Domain/Services/ChaoxingSigner.swift  协议核心
+├── Core/Crypto/BigUInt.swift             RSA 公钥运算
+├── Core/Persistence/KeychainStore.swift  Keychain 凭据
 ├── Core/Networking/CookieJar.swift       Android 语义复刻
 ├── Core/Networking/HTTPClient.swift      重定向/Cookie/超时
 ├── Core/Device/DeviceInfoBuilder.swift   合成设备身份

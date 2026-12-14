@@ -25,12 +25,17 @@ final class AppModel {
     var showLoginRequired = false
 
     init() {
-        let loaded = Persistence.load()
+        var loaded = Persistence.load()
+        let hadInlineSecrets = KeychainStore.hasInlineSecrets(loaded)
+        let migrated = KeychainStore.hydrate(&loaded)
         data = loaded
         clientInfo = ClientInfo.resolve(
             userAgent: loaded.preferences.customizedUserAgent,
             packageName: loaded.preferences.customizedPackageName
         )
+        if migrated || hadInlineSecrets {
+            save()
+        }
     }
 
     var isDevelopedMode: Bool { data.preferences.isDevelopedMode }
@@ -117,6 +122,9 @@ final class AppModel {
     }
 
     func logout() {
+        if let phone = data.loginSession?.phoneNumber {
+            KeychainStore.delete(phone: phone)
+        }
         client = nil
         data.loginSession = nil
         otherUserClients.removeAll()
@@ -322,6 +330,7 @@ final class AppModel {
         OtherUserService.delete(phoneNumber: phone, store: &store)
         data = store
         otherUserClients[phone] = nil
+        KeychainStore.delete(phone: phone)
         save()
         toast = ToastMessage(text: "已删除该代签用户", isError: false)
     }
@@ -435,7 +444,9 @@ final class AppModel {
     }
 
     func save() {
-        Persistence.save(data)
+        let storedInKeychain = KeychainStore.saveAll(data)
+        let diskData = storedInKeychain ? KeychainStore.strippedCopy(data) : data
+        Persistence.save(diskData)
     }
 
     func message(for error: Error) -> String {
