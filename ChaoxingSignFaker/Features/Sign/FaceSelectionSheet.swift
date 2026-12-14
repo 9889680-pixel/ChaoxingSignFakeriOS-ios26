@@ -1,0 +1,182 @@
+import SwiftUI
+import PhotosUI
+import UIKit
+
+enum FaceChoice {
+    case stored(String)
+    case picked(UIImage)
+}
+
+struct FaceSelectionSheet: View {
+    let accounts: [AccountChoice]
+    let onConfirm: ([String: FaceChoice]) -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var choices: [String: FaceChoice] = [:]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    Text("本次签到需要人脸识别。请为每个账号选择一张人脸照片，已保存的照片可直接复用。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card()
+
+                    ForEach(accounts) { account in
+                        FaceChoiceRow(
+                            account: account,
+                            faces: app.faces(for: account.isSelf ? (app.client?.phoneNumber ?? account.id) : account.id),
+                            choice: Binding(
+                                get: { choices[account.id] },
+                                set: { choices[account.id] = $0 }
+                            )
+                        )
+                    }
+                }
+                .padding()
+            }
+            .background(Color.appPage)
+            .navigationTitle("人脸照片")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("开始签到") {
+                        onConfirm(choices)
+                        dismiss()
+                    }
+                    .disabled(accounts.contains(where: { choices[$0.id] == nil }))
+                }
+            }
+        }
+    }
+}
+
+struct FaceChoiceRow: View {
+    let account: AccountChoice
+    let faces: [FaceImage]
+    @Binding var choice: FaceChoice?
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var isLoading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(account.name)
+                    .font(.subheadline.weight(.semibold))
+                if account.isSelf {
+                    Pill(text: "我", color: .appTeal)
+                }
+                Spacer()
+                if case .picked = choice {
+                    Pill(text: "新照片", color: .appPurple)
+                }
+            }
+
+            if !faces.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(faces) { face in
+                            Button {
+                                choice = .stored(face.objectId)
+                            } label: {
+                                faceThumbnail(face)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(isSelected(face) ? Color.appOrange : Color.clear, lineWidth: 2.5)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
+                            VStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 18, weight: .semibold))
+                                Text("新照片")
+                                    .font(.caption2)
+                            }
+                            .foregroundStyle(Color.appOrange)
+                            .frame(width: 64, height: 64)
+                            .background(Color.appElevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                    }
+                }
+            } else {
+                PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "photo.badge.plus")
+                        Text("选择一张人脸照片")
+                        if isLoading { ProgressView() }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.appOrange)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(Color.appElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+
+            if case .picked(let image) = choice {
+                HStack(spacing: 10) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 54, height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("已选择新照片")
+                            .font(.caption.weight(.semibold))
+                        Text("签到前会自动上传")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("移除") { choice = nil }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.appDanger)
+                }
+            }
+        }
+        .card()
+        .onChange(of: pickerItem) { _, newValue in
+            guard let newValue else { return }
+            isLoading = true
+            Task {
+                if let data = try? await newValue.loadTransferable(type: Data.self),
+                   let image = ImageProcessing.decode(data) {
+                    choice = .picked(image)
+                }
+                isLoading = false
+            }
+        }
+    }
+
+    private func isSelected(_ face: FaceImage) -> Bool {
+        if case .stored(let id) = choice { return id == face.objectId }
+        return false
+    }
+
+    private func faceThumbnail(_ face: FaceImage) -> some View {
+        Group {
+            if let image = UIImage(contentsOfFile: Persistence.faceFileURL(objectID: face.objectId).path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color.appElevated
+                    Image(systemName: "person.crop.square")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}

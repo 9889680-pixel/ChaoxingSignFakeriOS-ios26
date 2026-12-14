@@ -1,0 +1,229 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class SignSession {
+    var rows: [SignRow] = []
+    var isSigning = false
+    var captcha: CaptchaPrompt?
+    var summary: String?
+    var finished = false
+
+    private unowned let app: AppModel
+    let destination: SignDestination
+    private var forceSign = false
+    private var isCancelled = false
+
+    init(app: AppModel, destination: SignDestination) {
+        self.app = app
+        self.destination = destination
+    }
+
+    var allSucceeded: Bool {
+        !rows.isEmpty && rows.allSatisfy { $0.state == .success || $0.state == .late }
+    }
+
+    func start(
+        accounts: [AccountChoice],
+        forceSign: Bool,
+        input: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload
+    ) {
+        guard !isSigning else { return }
+        rows = accounts.map { SignRow(id: $0.id, name: $0.name, isSelf: $0.isSelf) }
+        isSigning = true
+        finished = false
+        summary = nil
+        self.forceSign = forceSign
+        isCancelled = false
+        Task { await run(accounts: accounts, input: input) }
+    }
+
+    private func run(
+        accounts: [AccountChoice],
+        input: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload
+    ) async {
+        var successes = 0
+        for (index, account) in accounts.enumerated() {
+            if isCancelled { break }
+            rows[index].state = .loading
+            do {
+                try await sign(
+                    account: account,
+                    index: index,
+                    input: input,
+                    allowDeviceReset: true
+                )
+                rows[index].state = destination.isLate ? .late : .success
+                rows[index].message = destination.isLate ? "疑似迟到" : ""
+                successes += 1
+                app.incrementSign(destination.kind, isOtherUser: !account.isSelf)
+            } catch {
+                if error is CancellationError { break }
+                let appError = error as? AppError ?? .generic(error.localizedDescription)
+                rows[index].state = .failed
+                rows[index].message = appError.errorDescription ?? "签到失败"
+                rows[index].error = appError
+                if case .sessionExpired = appError, !account.isSelf {
+                    rows[index].isObsolete = true
+                    app.markObsolete(account.id)
+                }
+                if appError.shouldDeselect {
+                    rows[index].message = appError.errorDescription ?? "签到失败"
+                }
+                switch appError {
+                case .qrExpired, .wrongPosition, .cancelled, .face:
+                    isCancelled = true
+                default:
+                    break
+                }
+            }
+            if index < accounts.count - 1 {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        isSigning = false
+        finished = true
+        summary = successes > 0 ? "已完成 \(successes) 个账号的签到" : "签到未完成"
+        resolveCaptcha(nil)
+    }
+
+    private func sign(
+        account: AccountChoice,
+        index: Int,
+        input: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload,
+        allowDeviceReset: Bool
+    ) async throws {
+        let client = try await app.client(for: account)
+        let signer = ChaoxingSigner(client: client, destination: destination)
+        if !forceSign, !account.isSelf {
+            try await signer.checkSignStatusThrowException()
+        }
+        let payload = try await input(account, client)
+        do {
+            try await signWithCaptcha(
+                signer: signer,
+                client: client,
+                payload: payload,
+                index: index
+            )
+        } catch AppError.deviceCodeDuplicated {
+            guard allowDeviceReset else { throw AppError.deviceCodeDuplicated }
+            let code = app.resetDeviceCode(for: account.id)
+            client.deviceCode = code
+            try await signWithCaptcha(
+                signer: signer,
+                client: client,
+                payload: payload,
+                index: index
+            )
+        }
+    }
+
+    private func signWithCaptcha(
+        signer: ChaoxingSigner,
+        client: ChaoxingClient,
+        payload: SignPayload,
+        index: Int
+    ) async throws {
+        var needsCaptcha = try await execute(signer: signer, payload: payload, validate: nil)
+        if needsCaptcha {
+            let data = try await CaptchaService.fetch(
+                client: client,
+                referer: signer.preSignOriginURL().absoluteString
+            )
+            guard let resolution = await prompt(data: data, client: client, signer: signer) else {
+                throw AppError.cancelled
+            }
+            rows[index].usedModelCaptcha = resolution.resolvedByModel
+            needsCaptcha = try await execute(
+                signer: signer,
+                payload: payload,
+                validate: resolution.validate
+            )
+            if needsCaptcha {
+                throw AppError.captcha("验证码未通过，请重试")
+            }
+        }
+    }
+
+    private func execute(
+        signer: ChaoxingSigner,
+        payload: SignPayload,
+        validate: String?
+    ) async throws -> Bool {
+        switch destination.kind {
+        case .location:
+            guard let location = payload.location else {
+                throw AppError.generic("请选择签到位置")
+            }
+            return try await signer.signLocation(
+                location: location,
+                faceObjectID: payload.faceObjectID,
+                validate: validate
+            )
+        case .photo:
+            return try await signer.signPhoto(
+                objectID: payload.photoObjectID,
+                captchaValidate: validate
+            )
+        case .qrCode:
+            guard let qrCode = payload.qrPayload else {
+                throw AppError.generic("请先扫描签到二维码")
+            }
+            return try await signer.signQRCode(
+                payload: qrCode,
+                position: payload.location,
+                faceObjectID: payload.faceObjectID,
+                captchaValidate: validate
+            )
+        case .gesture:
+            guard let code = payload.code, !code.isEmpty || destination.isOldSignVersion else {
+                throw AppError.generic("请先绘制手势图案")
+            }
+            return try await signer.signGesture(
+                code: code,
+                position: payload.location,
+                captchaValidate: validate
+            )
+        case .password:
+            guard let code = payload.code, !code.isEmpty else {
+                throw AppError.generic("请输入签到码")
+            }
+            return try await signer.signPassword(
+                code: code,
+                position: payload.location,
+                captchaValidate: validate
+            )
+        case .unknown:
+            throw AppError.unsupported("不支持此签到类型")
+        }
+    }
+
+    private func prompt(
+        data: CaptchaData,
+        client: ChaoxingClient,
+        signer: ChaoxingSigner
+    ) async -> CaptchaResolution? {
+        await withCheckedContinuation { continuation in
+            captcha = CaptchaPrompt(
+                data: data,
+                client: client,
+                signer: signer,
+                referer: signer.preSignOriginURL().absoluteString,
+                continuation: continuation
+            )
+        }
+    }
+
+    func resolveCaptcha(_ resolution: CaptchaResolution?) {
+        guard let prompt = captcha else { return }
+        captcha = nil
+        prompt.continuation?.resume(returning: resolution)
+    }
+
+    func cancel() {
+        isCancelled = true
+        resolveCaptcha(nil)
+    }
+}

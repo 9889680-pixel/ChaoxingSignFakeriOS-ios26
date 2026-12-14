@@ -1,0 +1,140 @@
+import SwiftUI
+
+struct SignScreenHeader: View {
+    let destination: SignDestination
+    let subtitle: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            IconBadge(icon: destination.kind.iconName, color: color)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(destination.kind.title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if destination.isLate {
+                Pill(text: "疑似迟到", color: .appWarning, filled: true)
+            }
+        }
+    }
+
+    private var title: String {
+        destination.courseName ?? destination.kind.title
+    }
+
+    private var color: Color {
+        switch destination.kind {
+        case .location: return .appTeal
+        case .qrCode: return .appPurple
+        case .photo: return .appOrange
+        case .gesture: return .appWarning
+        case .password: return .appSuccess
+        case .unknown: return .secondary
+        }
+    }
+}
+
+struct SignNotReadyView: View {
+    let status: SignActivityStatus
+    let onBack: () -> Void
+    var onSignForOthers: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: status == .expired ? "clock.badge.xmark" : "checkmark.circle.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(status == .expired ? Color.appDanger : Color.appSuccess)
+            Text(status == .expired ? "签到已截止" : "已经签到过了")
+                .font(.system(.headline, design: .rounded))
+            Text(status == .expired ? "下次早点哦。你仍然可以为其他代签用户尝试签到。" : "这个活动无需重复签到，可以为其他代签用户继续尝试。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("返回课程", action: onBack)
+                .buttonStyle(SecondaryButtonStyle())
+                .frame(maxWidth: 200)
+            if let onSignForOthers {
+                Button("仍要为其他账号签到", action: onSignForOthers)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.appTeal)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(24)
+    }
+}
+
+struct SignAccountsSection: View {
+    let accounts: [AccountChoice]
+    @Binding var selection: Set<String>
+    @Binding var showSheet: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionHeader(title: "签到账号", subtitle: "已选择 \(selection.count) 个账号")
+                Button("管理") { showSheet = true }
+                    .font(.footnote.weight(.semibold))
+            }
+            SignAccountList(accounts: accounts, selection: $selection)
+        }
+    }
+}
+
+struct FaceSummaryCard: View {
+    let isRequired: Bool
+    let accounts: [AccountChoice]
+    let choices: [String: FaceChoice]
+    let onTap: () -> Void
+
+    var body: some View {
+        if isRequired {
+            Button(action: onTap) {
+                HStack(spacing: 10) {
+                    IconBadge(icon: "face.smiling", color: .appPurple)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("人脸识别")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("已为 \(choices.count)/\(accounts.count) 个账号选择照片")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .card(padding: 12)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+struct SignPrimaryAction: View {
+    let title: String
+    let isEnabled: Bool
+    let isLoading: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if isLoading { ProgressView().tint(.white) }
+                Text(isLoading ? "签到中" : title)
+            }
+        }
+        .buttonStyle(PrimaryButtonStyle(isEnabled: isEnabled && !isLoading))
+        .disabled(!isEnabled || isLoading)
+    }
+}

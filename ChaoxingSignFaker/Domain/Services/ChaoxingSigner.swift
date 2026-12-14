@@ -1,0 +1,673 @@
+import Foundation
+
+enum SignAttempt: Equatable {
+    case success
+    case captcha
+    case faceRetry(Int)
+}
+
+enum SignHelper {
+    static func makeSigner(client: ChaoxingClient, destination: SignDestination) -> ChaoxingSigner {
+        ChaoxingSigner(client: client, destination: destination)
+    }
+
+    static func destination(fromQR payload: QRCodePayload, client: ChaoxingClient) async throws -> SignDestination {
+        guard let activeId = payload.aid else {
+            throw AppError.parse("二维码中未包含签到活动 ID")
+        }
+        let data: JSONMap
+        do {
+            data = try await ActivityService.activeInfo(client: client, activeId: activeId)
+        } catch {
+            throw AppError.parse("获取签到活动信息失败，请确认二维码是否为有效的签到二维码")
+        }
+        let classId = data.intValue("clazzid")
+        var courseId = data.int64Value("courseId")
+        if courseId == 0 {
+            courseId = (try? await CourseService.courseID(client: client, classId: classId)) ?? 0
+        }
+        let startTime = data.int64("starttime") ?? data.int64("startTime")
+        let endTime = data.int64("endtime") ?? data.int64("endTime")
+        if payload.isStatic {
+            return SignDestination(
+                kind: .qrCode,
+                activeId: activeId,
+                classId: classId,
+                courseId: courseId,
+                extContent: "",
+                startTime: startTime,
+                endTime: endTime,
+                isCloneSession: client.isCloneSession,
+                isOldSignVersion: false,
+                chatId: nil,
+                staticQRCode: payload.code,
+                qrCode: payload,
+                courseName: nil
+            )
+        }
+        let kind = SignType(rawValue: String(data.intValue("otherId"))) ?? .unknown
+        guard kind != .unknown else { throw AppError.unsupported("不支持此签到类型") }
+        return SignDestination(
+            kind: kind,
+            activeId: activeId,
+            classId: classId,
+            courseId: courseId,
+            extContent: "",
+            startTime: startTime,
+            endTime: endTime,
+            isCloneSession: client.isCloneSession,
+            isOldSignVersion: false,
+            chatId: nil,
+            staticQRCode: nil,
+            qrCode: payload,
+            courseName: nil
+        )
+    }
+
+    static func parseQRCode(_ raw: String) throws -> QRCodePayload {
+        if raw.hasPrefix("SIGNIN:") {
+            let body = String(raw.dropFirst("SIGNIN:".count)).split(separator: "-", maxSplits: 1).first.map(String.init) ?? ""
+            var parameters: [String: String] = [:]
+            for pair in body.split(separator: "&") {
+                let pieces = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                guard pieces.count == 2 else { continue }
+                let name = String(pieces[0]).trimmingCharacters(in: .whitespaces).lowercased()
+                let value = String(pieces[1]).trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty && !value.isEmpty { parameters[name] = value }
+            }
+            let enc = parameters["enc"].flatMap { $0.isEmpty ? nil : $0 }
+            let code = (parameters["code"] ?? parameters["c"]).flatMap { $0.isEmpty ? nil : $0 }
+            guard enc != nil || code != nil else {
+                throw AppError.parse("二维码解析失败")
+            }
+            return QRCodePayload(
+                aid: Int64(parameters["aid"] ?? parameters["id"] ?? ""),
+                code: code,
+                enc: enc
+            )
+        }
+        guard let url = URL(string: raw),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let enc = components.queryItems?.first(where: { $0.name == "enc" })?.value,
+              !enc.isEmpty else {
+            throw AppError.parse("二维码解析失败")
+        }
+        let id = components.queryItems?.first(where: { $0.name == "id" || $0.name == "aid" })?.value
+        let code = components.queryItems?.first(where: { $0.name == "c" })?.value
+        return QRCodePayload(aid: id.flatMap(Int64.init), code: code, enc: enc)
+    }
+}
+
+final class ChaoxingSigner {
+    let client: ChaoxingClient
+    let destination: SignDestination
+    private var signInfoCache: JSONMap?
+    private(set) var signEnc2: String?
+
+    init(client: ChaoxingClient, destination: SignDestination, baseSignInfo: JSONMap? = nil) {
+        self.client = client
+        self.destination = destination
+        self.signInfoCache = baseSignInfo
+    }
+
+    var activeId: Int64 { destination.activeId }
+    var classId: Int { destination.classId }
+    var courseId: Int64 { destination.courseId }
+
+    func preSignOriginURL() -> URL {
+        Endpoints.url(Endpoints.preSignOrigin, [
+            ("courseId", String(courseId)),
+            ("classId", String(classId)),
+            ("activePrimaryId", String(activeId)),
+            ("general", "1"),
+            ("sys", "1"),
+            ("ls", "1"),
+            ("appType", "15"),
+            ("uid", String(client.puid)),
+            ("isTeacherViewOpen", "0")
+        ])
+    }
+
+    func preSign() async throws -> SignActivityStatus {
+        let result = try await requestPreSign()
+        if result.statusCode == 403 {
+            try await AuthService.relogin(client: client)
+            let retried = try await requestPreSign()
+            if retried.statusCode == 403 { throw AppError.sessionExpired }
+            return try await handlePreSign(retried)
+        }
+        return try await handlePreSign(result)
+    }
+
+    private func requestPreSign() async throws -> HTTPResult {
+        if destination.isOldSignVersion {
+            let url = Endpoints.url(Endpoints.oldPreSign, [
+                ("activeId", String(activeId)),
+                ("code", ""),
+                ("uid", String(client.puid)),
+                ("courseId", String(courseId)),
+                ("classId", String(classId)),
+                ("general", "0"),
+                ("chatId", String(destination.chatId ?? 0)),
+                ("appType", "0"),
+                ("tid", "null"),
+                ("atype", "null"),
+                ("sys", "0")
+            ])
+            return try await client.http.send(HTTPRequest(url: url))
+        }
+        let url = Endpoints.url(Endpoints.preSignOrigin, [
+            ("courseId", String(courseId)),
+            ("classId", String(classId)),
+            ("activePrimaryId", String(activeId)),
+            ("general", "1"),
+            ("sys", "1"),
+            ("ls", "1"),
+            ("appType", "15"),
+            ("uid", String(client.puid)),
+            ("isTeacherViewOpen", "0")
+        ])
+        var request = HTTPRequest(url: url)
+        request.method = "POST"
+        request.headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+        request.body = Data("ext=\(destination.extContent)".utf8)
+        return try await client.http.send(request)
+    }
+
+    private func handlePreSign(_ result: HTTPResult) async throws -> SignActivityStatus {
+        try result.requireSuccess()
+        let body = result.text
+        if body.contains("校验失败，未查询到活动数据") {
+            throw AppError.noPermission
+        }
+        if !destination.isOldSignVersion {
+            try await postAnalysis()
+        }
+        if body.contains("下次早点哦") { return .expired }
+        if checkAlreadySigned(body) { return .alreadySigned }
+        return .ready
+    }
+
+    private func checkAlreadySigned(_ body: String) -> Bool {
+        if let status = Self.firstCapture("\"primaryAttend\"\\s*:\\s*\\{[^{}]*?\"status\"\\s*:\\s*(\\d+)", in: body)
+            ?? Self.firstCapture("signstatus\\s*=\\s*(\\d+)", in: body),
+           let value = Int(status) {
+            return [1, 2, 3, 9].contains(value)
+        }
+        return false
+    }
+
+    private func postAnalysis() async throws {
+        let url = Endpoints.url(Endpoints.analysis, [("aid", String(activeId))])
+        let result = try await client.http.send(HTTPRequest(url: url))
+        try result.requireSuccess()
+        guard let code = Self.firstCapture("code='\\+'([a-f0-9]+)'", in: result.text) else {
+            throw AppError.parse("无法解析签到分析数据")
+        }
+        let after = Endpoints.url(Endpoints.analysis2, [("code", code)])
+        _ = try? await client.http.send(HTTPRequest(url: after))
+    }
+
+    func getSignInfo() async throws -> JSONMap {
+        if let signInfoCache { return signInfoCache }
+        if destination.isOldSignVersion {
+            signInfoCache = [:]
+            return [:]
+        }
+        let result = try await client.http.send(
+            HTTPRequest(url: Endpoints.url(Endpoints.activeInfo.absoluteString, [("activeId", String(activeId))]))
+        )
+        try result.requireSuccess()
+        let root = try JSON.map(result.data)
+        guard let data = root.object("data") else {
+            throw AppError.parse("获取签到信息失败")
+        }
+        signInfoCache = data
+        return data
+    }
+
+    func isCaptchaRequired() async throws -> Bool {
+        try await getSignInfo().intValue("ifNeedVCode") == 1
+    }
+
+    func isFaceRequired() async throws -> Bool {
+        try await getSignInfo().intValue("openCheckFaceFlag") == 1
+    }
+
+    func isPositionRequired() async throws -> Bool {
+        try await getSignInfo().intValue("ifopenAddress") == 1
+    }
+
+    func checkSignStatusThrowException() async throws {
+        let status = try await preSign()
+        if status == .expired { throw AppError.expired }
+        if status == .alreadySigned { throw AppError.predictedAlreadySigned }
+        if !destination.isOldSignVersion,
+           let valid = try? await CourseService.checkClassValid(client: client, classId: classId),
+           valid == false {
+            throw AppError.noPermission
+        }
+    }
+
+    func performSign(items: [(String, String)], position: SignLocation?) async throws -> Bool {
+        var attempt = try await sendSign(items: items, position: position)
+        if case .faceRetry(let code) = attempt {
+            var retryItems = items.filter { $0.0 != "faceFailCode" && $0.0 != "faceFailConfirmed" }
+            retryItems.append(("faceFailCode", String(code)))
+            retryItems.append(("faceFailConfirmed", "1"))
+            attempt = try await sendSign(items: retryItems, position: position)
+            if case .faceRetry = attempt {
+                throw AppError.face(code == 2 ? "活体检测失败" : "未通过人脸校验")
+            }
+        }
+        return attempt == .captcha
+    }
+
+    private func sendSign(items: [(String, String)], position: SignLocation?) async throws -> SignAttempt {
+        var request = HTTPRequest(url: URL(string: Endpoints.sign)!)
+        request.method = "POST"
+        request.headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+        request.headers["X-Requested-With"] = "XMLHttpRequest"
+        request.headers["Referer"] = preSignOriginURL().absoluteString
+        request.body = PercentCoding.form(items)
+        let result = try await client.http.send(request)
+        try result.requireSuccess()
+        return try interpretSignResult(result.text, position: position)
+    }
+
+    private func interpretSignResult(_ text: String, position: SignLocation?) throws -> SignAttempt {
+        if text.hasPrefix("[face]") {
+            throw AppError.face(String(text.dropFirst("[face]".count)))
+        }
+        if text == "success2" { throw AppError.signEnded }
+        if text == "fail-need-qrcode" {
+            throw AppError.generic("签到失败：服务端要求提交二维码参数（enc），请重新扫描老师展示的二维码")
+        }
+        if text == "签到失败，请重新扫描。" { throw AppError.qrExpired }
+        if text.hasPrefix("checkFace_") {
+            signEnc2 = String(text.dropFirst("checkFace_".count)).nilIfEmpty
+            throw AppError.generic(text)
+        }
+        if text.hasPrefix("errorLocation") {
+            let wasTightened = position?.isTightened ?? false
+            position?.tighten()
+            let distance = text.split(separator: "_").dropFirst().first.flatMap { Float(String($0)) }
+            throw AppError.wrongPosition(distance, wasTightened)
+        }
+        if text == "您已签到过了" { throw AppError.alreadySigned }
+        if text.contains("同一设备不允许重复签到") { throw AppError.deviceCodeDuplicated }
+        if text == "validate" || text.hasPrefix("validate_") {
+            signEnc2 = text.hasPrefix("validate_") ? String(text.dropFirst("validate_".count)).nilIfEmpty : nil
+            return .captcha
+        }
+        if text.hasPrefix("faceFail_") {
+            guard let code = Int(text.dropFirst("faceFail_".count)) else {
+                throw AppError.face("未通过人脸校验")
+            }
+            return .faceRetry(code)
+        }
+        if text != "success" {
+            throw AppError.generic(text.isEmpty ? "签到失败" : text)
+        }
+        return .success
+    }
+
+    func appendFaceParameters(
+        _ items: inout [(String, String)],
+        objectId: String?,
+        courseIdAlreadyPresent: Bool
+    ) async throws {
+        guard let objectId, !objectId.isEmpty else { return }
+        items.append(("currentFaceId", objectId))
+        items.append(("ifCFP", "0"))
+        if !courseIdAlreadyPresent {
+            items.append(("courseId", String(courseId)))
+        }
+        let (enc, code) = try await FaceService.checkFaceResult(
+            client: client,
+            objectID: objectId,
+            activeId: activeId,
+            referer: preSignOriginURL().absoluteString
+        )
+        items.append(("faceEnc", enc))
+        items.append(("faceCode", code ?? ""))
+        items.append(("faceFailConfirmed", "0"))
+    }
+
+    static func locationJSON(
+        latitude: Double,
+        longitude: Double,
+        address: String,
+        includeMock: Bool
+    ) -> String {
+        let lat = (latitude * 1_000_000).rounded() / 1_000_000
+        let lon = (longitude * 1_000_000).rounded() / 1_000_000
+        var json = "{\"result\":1,\"latitude\":\(lat),\"longitude\":\(lon),\"address\":\"\(JSON.escape(address))\""
+        if includeMock {
+            json += ",\"mockData\":\"{\\\"strategy\\\":0,\\\"probability\\\":-1}\""
+        }
+        json += "}"
+        return json
+    }
+
+    static func format6(_ value: Double) -> String {
+        String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), arguments: [value])
+    }
+
+    static func firstCapture(_ pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: range),
+              match.numberOfRanges > 1,
+              let captured = Range(match.range(at: 1), in: text) else { return nil }
+        return String(text[captured])
+    }
+
+    private func sendOldSignGET(items: [(String, String)], position: SignLocation?) async throws -> SignAttempt {
+        let result = try await client.http.send(
+            HTTPRequest(url: Endpoints.url(Endpoints.oldSign, items))
+        )
+        try result.requireSuccess()
+        return try interpretSignResult(result.text, position: position)
+    }
+
+    private func oldBaseItems() -> [(String, String)] {
+        var items: [(String, String)] = [
+            ("activeId", String(activeId)),
+            ("uid", String(client.puid)),
+            ("clientip", "")
+        ]
+        if courseId > 0 { items.append(("courseId", String(courseId))) }
+        if classId > 0 { items.append(("classId", String(classId))) }
+        return items
+    }
+}
+
+extension ChaoxingSigner {
+    func signLocation(
+        location: SignLocation,
+        faceObjectID: String?,
+        validate: String?
+    ) async throws -> Bool {
+        if destination.isOldSignVersion {
+            var request = HTTPRequest(url: URL(string: Endpoints.oldSign)!)
+            request.method = "POST"
+            request.headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+            let coords = location.randomizedCoordinates()
+            request.body = PercentCoding.form([
+                ("address", location.address),
+                ("activeId", String(activeId)),
+                ("uid", String(client.puid)),
+                ("clientip", ""),
+                ("useragent", ""),
+                ("latitude", String(coords.latitude)),
+                ("longitude", String(coords.longitude)),
+                ("fid", ""),
+                ("ifTiJiao", "1")
+            ])
+            let result = try await client.http.send(request)
+            try result.requireSuccess()
+            return try interpretSignResult(result.text, position: location) == .captcha
+        }
+        let coords = location.randomizedCoordinates()
+        var items: [(String, String)] = [
+            ("name", client.name),
+            ("address", location.address),
+            ("activeId", String(activeId)),
+            ("courseId", String(courseId)),
+            ("uid", String(client.puid)),
+            ("clientip", ""),
+            ("latitude", String(coords.latitude)),
+            ("longitude", String(coords.longitude)),
+            ("fid", String(client.configuredFID)),
+            ("appType", "15"),
+            ("ifTiJiao", "1")
+        ]
+        if let validate { items.append(("validate", validate)) }
+        items.append(("deviceCode", client.deviceCode))
+        items.append(("vpProbability", "-1"))
+        items.append(("vpStrategy", ""))
+        if let signEnc2 { items.append(("enc2", signEnc2)) }
+        items.append(("locationResult", Self.locationJSON(
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            address: location.address,
+            includeMock: true
+        )))
+        try await appendFaceParameters(&items, objectId: faceObjectID, courseIdAlreadyPresent: true)
+        return try await performSign(items: items, position: location)
+    }
+
+    func signPhoto(
+        objectID: String?,
+        captchaValidate: String?
+    ) async throws -> Bool {
+        if destination.isOldSignVersion {
+            var items = oldBaseItems()
+            items.append(contentsOf: [
+                ("useragent", ""),
+                ("latitude", "-1"),
+                ("longitude", "-1"),
+                ("fid", "0")
+            ])
+            if let objectID { items.append(("objectId", objectID)) }
+            return try await sendOldSignGET(items: items, position: nil) == .captcha
+        }
+        var items: [(String, String)] = [
+            ("activeId", String(activeId)),
+            ("courseId", String(courseId)),
+            ("uid", String(client.puid)),
+            ("clientip", ""),
+            ("useragent", ""),
+            ("latitude", "-1"),
+            ("longitude", "-1"),
+            ("appType", "15"),
+            ("fid", String(client.configuredFID))
+        ]
+        if let objectID { items.append(("objectId", objectID)) }
+        items.append(("name", client.name))
+        if let captchaValidate { items.append(("validate", captchaValidate)) }
+        items.append(("deviceCode", client.deviceCode))
+        if let signEnc2 { items.append(("enc2", signEnc2)) }
+        return try await performSign(items: items, position: nil)
+    }
+
+    func signPassword(
+        code: String,
+        position: SignLocation?,
+        captchaValidate: String?
+    ) async throws -> Bool {
+        if destination.isOldSignVersion {
+            return try await sendOldSignGET(items: oldBaseItems(), position: position) == .captcha
+        }
+        var items: [(String, String)] = [
+            ("activeId", String(activeId)),
+            ("courseId", String(courseId)),
+            ("uid", String(client.puid)),
+            ("clientip", "")
+        ]
+        if let position {
+            let coords = position.randomizedCoordinates()
+            items.append(("latitude", Self.format6(coords.latitude)))
+            items.append(("longitude", Self.format6(coords.longitude)))
+        } else {
+            items.append(("latitude", "-1"))
+            items.append(("longitude", "-1"))
+        }
+        items.append(("appType", "15"))
+        items.append(("fid", String(client.configuredFID)))
+        items.append(("name", client.name))
+        items.append(("signCode", code))
+        items.append(("deviceCode", client.deviceCode))
+        if let position {
+            items.append(("location", Self.locationJSON(
+                latitude: position.randomizedCoordinates().latitude,
+                longitude: position.randomizedCoordinates().longitude,
+                address: position.address,
+                includeMock: false
+            )))
+            items.append(("locationResult", Self.locationJSON(
+                latitude: position.randomizedCoordinates().latitude,
+                longitude: position.randomizedCoordinates().longitude,
+                address: position.address,
+                includeMock: true
+            )))
+        }
+        if let signEnc2 { items.append(("enc2", signEnc2)) }
+        if let captchaValidate { items.append(("validate", captchaValidate)) }
+        return try await performSign(items: items, position: position)
+    }
+
+    func signGesture(
+        code: String,
+        position: SignLocation?,
+        captchaValidate: String?
+    ) async throws -> Bool {
+        if destination.isOldSignVersion {
+            return try await sendOldSignGET(items: oldBaseItems(), position: position) == .captcha
+        }
+        var items: [(String, String)] = [
+            ("activeId", String(activeId)),
+            ("courseId", String(courseId)),
+            ("uid", String(client.puid)),
+            ("clientip", "")
+        ]
+        if let position {
+            let coords = position.randomizedCoordinates()
+            items.append(("latitude", Self.format6(coords.latitude)))
+            items.append(("longitude", Self.format6(coords.longitude)))
+        } else {
+            items.append(("latitude", "-1"))
+            items.append(("longitude", "-1"))
+        }
+        items.append(("appType", "15"))
+        items.append(("fid", String(client.configuredFID)))
+        items.append(("name", client.name))
+        items.append(("signCode", code))
+        items.append(("deviceCode", client.deviceCode))
+        if let position {
+            items.append(("location", Self.locationJSON(
+                latitude: position.randomizedCoordinates().latitude,
+                longitude: position.randomizedCoordinates().longitude,
+                address: position.address,
+                includeMock: false
+            )))
+            items.append(("locationResult", Self.locationJSON(
+                latitude: position.randomizedCoordinates().latitude,
+                longitude: position.randomizedCoordinates().longitude,
+                address: position.address,
+                includeMock: true
+            )))
+        }
+        if let signEnc2 { items.append(("enc2", signEnc2)) }
+        if let captchaValidate { items.append(("validate", captchaValidate)) }
+        return try await performSign(items: items, position: position)
+    }
+
+    func signQRCode(
+        payload: QRCodePayload,
+        position: SignLocation?,
+        faceObjectID: String?,
+        captchaValidate: String?
+    ) async throws -> Bool {
+        if destination.isOldSignVersion {
+            var items = oldBaseItems()
+            if let enc = payload.enc { items.append(("enc", enc)) }
+            items.append(contentsOf: [
+                ("useragent", ""),
+                ("latitude", "-1"),
+                ("longitude", "-1"),
+                ("fid", "0")
+            ])
+            return try await sendOldSignGET(items: items, position: position) == .captcha
+        }
+        var items: [(String, String)] = []
+        if let enc = payload.enc { items.append(("enc", enc)) }
+        items.append(("name", client.name))
+        items.append(("activeId", String(payload.aid ?? activeId)))
+        items.append(("uid", String(client.puid)))
+        items.append(("clientip", ""))
+        if let position {
+            let coords = position.randomizedCoordinates()
+            items.append(("location", Self.locationJSON(
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                address: position.address,
+                includeMock: false
+            )))
+        }
+        items.append(("latitude", "-1"))
+        items.append(("longitude", "-1"))
+        items.append(("fid", String(client.configuredFID)))
+        items.append(("appType", "15"))
+        items.append(("deviceCode", client.deviceCode))
+        items.append(("vpProbability", "-1"))
+        items.append(("vpStrategy", ""))
+        items.append(("courseId", String(courseId)))
+        if let signEnc2 { items.append(("enc2", signEnc2)) }
+        if let captchaValidate { items.append(("validate", captchaValidate)) }
+        if let position {
+            items.append(("locationResult", Self.locationJSON(
+                latitude: position.randomizedCoordinates().latitude,
+                longitude: position.randomizedCoordinates().longitude,
+                address: position.address,
+                includeMock: true
+            )))
+        }
+        try await appendFaceParameters(&items, objectId: faceObjectID, courseIdAlreadyPresent: true)
+        return try await performSign(items: items, position: position)
+    }
+
+    func fetchGestureCode() async throws -> String {
+        if destination.isOldSignVersion { return "" }
+        let url = Endpoints.url(Endpoints.gesturePreSign, [
+            ("activeId", String(activeId)),
+            ("puid", String(client.puid))
+        ])
+        let result = try await client.http.send(HTTPRequest(url: url))
+        try result.requireSuccess()
+        guard let code = Self.firstCapture("id=\"signCode\"\\s+value=\"([^\"]+)\"", in: result.text),
+              !code.isEmpty else {
+            throw AppError.parse("未能从微信签到页获取手势图案")
+        }
+        return code
+    }
+
+    func checkGestureCode(_ code: String) async throws -> Bool {
+        if destination.isOldSignVersion { return true }
+        let url = Endpoints.url(Endpoints.checkSignCode, [
+            ("activeId", String(activeId)),
+            ("signCode", code)
+        ])
+        let result = try await client.http.send(HTTPRequest(url: url))
+        try result.requireSuccess()
+        return (try? JSON.map(result.data).intValue("result")) == 1
+    }
+
+    func checkPasswordCode(_ code: String) async throws -> Bool {
+        let url = Endpoints.url(Endpoints.checkSignCode, [
+            ("activeId", String(activeId)),
+            ("signCode", code)
+        ])
+        let result = try await client.http.send(HTTPRequest(url: url))
+        try result.requireSuccess()
+        return (try? JSON.map(result.data).intValue("result")) == 1
+    }
+
+    func isQRCodeExpired(_ payload: QRCodePayload) async -> Bool? {
+        guard let code = payload.code else { return nil }
+        let firstID = payload.aid ?? activeId
+        let url = Endpoints.url(Endpoints.signDetail, [
+            ("activePrimaryId", String(firstID)),
+            ("type", "1"),
+            ("msg", code)
+        ])
+        guard let result = try? await client.http.send(HTTPRequest(url: url)),
+              let map = try? JSON.map(result.data) else { return nil }
+        return map.intValue("isOver") == 1 || map.stringValue("signCode") != code
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}

@@ -1,0 +1,391 @@
+import SwiftUI
+import MapKit
+import CoreLocation
+
+struct LocationSignView: View {
+    let destination: SignDestination
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var flow: SignFlowModel?
+    @State private var camera: MapCameraPosition = .automatic
+    @State private var locationService = LocationService()
+    @State private var isResolvingAddress = false
+    @State private var showAccountSheet = false
+    @State private var showFaceSheet = false
+    @State private var showFavorites = false
+    @State private var mapError: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if let flow {
+                    content(flow)
+                } else {
+                    LoadingStateView(text: "正在获取位置签到信息")
+                }
+            }
+            .padding(.horizontal, AppTheme.pagePadding)
+            .padding(.vertical, 14)
+        }
+        .background(Color.appPage)
+        .navigationTitle("位置签到")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if flow == nil {
+                let model = SignFlowModel(app: app, destination: destination)
+                flow = model
+                await model.load()
+                if let location = model.location {
+                    moveCamera(to: location)
+                    if location.address.isEmpty {
+                        await resolveAddress(for: location)
+                    }
+                }
+                locationService.start()
+            }
+        }
+        .onChange(of: locationService.updateToken) { _, _ in
+            guard let coordinate = locationService.currentBD09, flow?.location == nil else { return }
+            let location = SignLocation(
+                latitude: coordinate.latitude,
+                longitude: coordinate.longitude,
+                address: locationService.currentAddress
+            )
+            flow?.location = location
+            moveCamera(to: location)
+        }
+        .sheet(isPresented: $showAccountSheet) {
+            if let flow {
+                AccountSelectorSheet(
+                    accounts: flow.accounts,
+                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 })
+                )
+            }
+        }
+        .sheet(isPresented: $showFaceSheet) {
+            if let flow {
+                FaceSelectionSheet(accounts: flow.selectedAccounts) { choices in
+                    flow.faceChoices.merge(choices) { _, new in new }
+                }
+            }
+        }
+        .sheet(isPresented: $showFavorites) {
+            FavoriteLocationPicker { stored in
+                let location = stored.signLocation
+                self.flow?.location = location
+                moveCamera(to: location)
+            }
+        }
+        .sheet(item: captchaBinding) { prompt in
+            CaptchaSheet(prompt: prompt) { resolution in
+                flow?.session?.resolveCaptcha(resolution)
+            }
+        }
+    }
+
+    private var captchaBinding: Binding<CaptchaPrompt?> {
+        Binding(
+            get: { flow?.session?.captcha },
+            set: { newValue in if newValue == nil { flow?.session?.resolveCaptcha(nil) } }
+        )
+    }
+
+    @ViewBuilder
+    private func content(_ flow: SignFlowModel) -> some View {
+        SignScreenHeader(
+            destination: destination,
+            subtitle: flow.locationDetail.map { "签到范围 \($0.range) 米" }
+        )
+        if flow.isLoading {
+            LoadingStateView(text: "正在签到预检").card()
+        } else if let error = flow.errorMessage {
+            VStack(spacing: 10) {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("重新加载") { Task { await flow.load() } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .frame(maxWidth: 180)
+            }
+            .card()
+        } else if flow.status != .ready {
+            SignNotReadyView(status: flow.status, onBack: { dismiss() }, onSignForOthers: { flow.allowSignForOthers() }).card()
+        } else {
+            if let signOut = flow.signOut {
+                SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
+            }
+
+            mapCard(flow)
+
+            if let target = flow.locationDetail, let selected = flow.location {
+                distanceCard(target: target, selected: selected)
+            }
+
+            accountsAndAction(flow)
+        }
+    }
+
+    private func mapCard(_ flow: SignFlowModel) -> some View {
+        VStack(spacing: 0) {
+            MapReader { proxy in
+                Map(position: $camera, interactionModes: [.pan, .zoom]) {
+                    if let selected = flow.location {
+                        Annotation("签到位置", coordinate: CoordinateConverter.bd09ToMapKit(
+                            CLLocationCoordinate2D(latitude: selected.latitude, longitude: selected.longitude)
+                        )) {
+                            Image(systemName: "mappin.circle.fill")
+                                .font(.system(size: 30))
+                                .foregroundStyle(Color.appOrange)
+                                .shadow(radius: 3)
+                        }
+                    }
+                    if let target = flow.locationDetail {
+                        MapCircle(
+                            center: CoordinateConverter.bd09ToMapKit(
+                                CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)
+                            ),
+                            radius: CLLocationDistance(max(target.range, 10))
+                        )
+                        .foregroundStyle(Color.appTeal.opacity(0.16))
+                        .stroke(Color.appTeal.opacity(0.6), lineWidth: 1.5)
+                    }
+                    UserAnnotation()
+                }
+                .mapStyle(.standard(elevation: .flat))
+                .overlay(alignment: .center) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                }
+                .onTapGesture { point in
+                    guard let coordinate = proxy.convert(point, from: .local) else { return }
+                    selectFromMap(coordinate)
+                }
+            }
+            .frame(height: 300)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            HStack(spacing: 8) {
+                Button {
+                    useCurrentLocation()
+                } label: {
+                    Label("定位", systemImage: "location.fill")
+                        .font(.footnote.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.appElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showFavorites = true
+                } label: {
+                    Label("收藏点", systemImage: "star.fill")
+                        .font(.footnote.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.appElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    if let location = flow.location {
+                        app.addFavoriteLocation(StoredLocation(
+                            address: location.address,
+                            label: location.address,
+                            latitude: location.latitude,
+                            longitude: location.longitude
+                        ))
+                        app.toast = ToastMessage(text: "已收藏该位置", isError: false)
+                    }
+                } label: {
+                    Image(systemName: "bookmark.fill")
+                        .font(.footnote.weight(.semibold))
+                        .frame(width: 46, height: 38)
+                        .background(Color.appOrange.opacity(0.14))
+                        .foregroundStyle(Color.appOrange)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(flow.location == nil)
+            }
+            .padding(.top, 10)
+
+            if let location = flow.location {
+                HStack(spacing: 10) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundStyle(Color.appOrange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(location.address.isEmpty ? "点击地图选择签到位置" : location.address)
+                            .font(.footnote.weight(.medium))
+                            .lineLimit(2)
+                        Text(String(format: "%.5f, %.5f", location.latitude, location.longitude))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if isResolvingAddress {
+                        ProgressView().tint(.appOrange)
+                    }
+                }
+                .padding(.top, 10)
+            }
+
+            if locationService.authorizationStatus == .denied || locationService.authorizationStatus == .restricted {
+                Text("定位权限未开启，可点击地图手动选点，或在系统设置中允许定位。")
+                    .font(.caption2)
+                    .foregroundStyle(Color.appDanger)
+                    .padding(.top, 8)
+            }
+        }
+        .card(padding: 10)
+    }
+
+    private func distanceCard(target: LocationDetailInfo, selected: SignLocation) -> some View {
+        let targetCoordinate = CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)
+        let selectedCoordinate = CLLocationCoordinate2D(latitude: selected.latitude, longitude: selected.longitude)
+        let distance = CoordinateConverter.distance(from: targetCoordinate, to: selectedCoordinate)
+        let isInside = distance <= Double(target.range)
+        return HStack(spacing: 10) {
+            Image(systemName: isInside ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(isInside ? Color.appSuccess : Color.appWarning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isInside ? "位于签到范围内" : "超出签到范围")
+                    .font(.subheadline.weight(.semibold))
+                Text("距离签到点约 \(Int(distance)) 米，允许范围 \(target.range) 米")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .card(padding: 12)
+    }
+
+    private func accountsAndAction(_ flow: SignFlowModel) -> some View {
+        VStack(spacing: 16) {
+            SignAccountsSection(
+                accounts: flow.accounts,
+                selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
+                showSheet: $showAccountSheet
+            )
+
+            FaceSummaryCard(
+                isRequired: flow.isFaceRequired,
+                accounts: flow.selectedAccounts,
+                choices: flow.faceChoices,
+                onTap: { showFaceSheet = true }
+            )
+
+            SignProgressView(rows: flow.session?.rows ?? [])
+
+            SignPrimaryAction(
+                title: "为 \(flow.selection.count) 个账号签到",
+                isEnabled: flow.location != nil && !flow.selection.isEmpty,
+                isLoading: flow.session?.isSigning ?? false
+            ) {
+                if flow.needsFaceSelection {
+                    showFaceSheet = true
+                    return
+                }
+                flow.startSign { account, client in
+                    let faceID = try await flow.faceObjectID(for: account, client: client)
+                    return SignPayload(location: flow.location, faceObjectID: faceID)
+                }
+            }
+        }
+    }
+
+    private func useCurrentLocation() {
+        locationService.start()
+        guard let coordinate = locationService.currentBD09 ?? locationService.currentWGS84.map({ CoordinateConverter.wgs84ToBD09($0) }) else {
+            app.toast = ToastMessage(text: "正在获取当前位置，请稍候", isError: false)
+            return
+        }
+        let location = SignLocation(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            address: locationService.currentAddress
+        )
+        flow?.location = location
+        moveCamera(to: location)
+        Task { await resolveAddress(for: location) }
+    }
+
+    private func selectFromMap(_ mapCoordinate: CLLocationCoordinate2D) {
+        let bd = CoordinateConverter.mapKitToBD09(mapCoordinate)
+        let location = SignLocation(latitude: bd.latitude, longitude: bd.longitude, address: "")
+        flow?.location = location
+        Task { await resolveAddress(for: location) }
+    }
+
+    private func moveCamera(to location: SignLocation) {
+        let coordinate = CoordinateConverter.bd09ToMapKit(
+            CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
+        )
+        withAnimation(.easeInOut(duration: 0.3)) {
+            camera = .region(MKCoordinateRegion(
+                center: coordinate,
+                span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006)
+            ))
+        }
+    }
+
+    private func resolveAddress(for location: SignLocation) async {
+        isResolvingAddress = true
+        let wgs = CoordinateConverter.bd09ToWGS84(
+            CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
+        )
+        let address = await locationService.resolveAddress(latitude: wgs.latitude, longitude: wgs.longitude)
+        if flow?.location === location {
+            location.address = address
+        }
+        isResolvingAddress = false
+    }
+}
+
+struct FavoriteLocationPicker: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    var onSelect: (StoredLocation) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if app.favoriteLocations.isEmpty {
+                    Text("还没有收藏的签到位置")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(app.favoriteLocations) { location in
+                    Button {
+                        onSelect(location)
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(location.label.isEmpty ? location.address : location.label)
+                                .font(.subheadline.weight(.medium))
+                            Text(String(format: "%.5f, %.5f", location.latitude, location.longitude))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .onDelete { indexSet in
+                    for index in indexSet {
+                        app.removeFavoriteLocation(app.favoriteLocations[index])
+                    }
+                }
+            }
+            .navigationTitle("收藏位置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+}

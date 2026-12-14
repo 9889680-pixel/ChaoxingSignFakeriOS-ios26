@@ -1,0 +1,139 @@
+import SwiftUI
+import UIKit
+
+struct ShareQRSheet: View {
+    let session: StoredSession
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedFaceIDs: Set<String> = []
+    @State private var showLink = false
+
+    private var faces: [FaceImage] { app.faces(for: session.phoneNumber) }
+
+    private var shareURL: String {
+        OtherUserService.shareURL(
+            store: app.data,
+            session: session,
+            selectedFaceIDs: Array(selectedFaceIDs)
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 10) {
+                        if let image = OtherUserService.qrImage(from: shareURL, size: 300) {
+                            Image(uiImage: image)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 240, height: 240)
+                                .padding(12)
+                                .background(Color.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                        Text("\(session.name) 的代签二维码")
+                            .font(.system(.headline, design: .rounded))
+                        Text(session.maskedPhone)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .card()
+
+                    if !faces.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionHeader(title: "附带人脸照片", subtitle: "最多 5 张，对方导入后可自动复用")
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+                                ForEach(faces) { face in
+                                    Button {
+                                        if selectedFaceIDs.contains(face.objectId) {
+                                            selectedFaceIDs.remove(face.objectId)
+                                        } else {
+                                            selectedFaceIDs.insert(face.objectId)
+                                        }
+                                    } label: {
+                                        faceThumbnail(face)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                    .stroke(selectedFaceIDs.contains(face.objectId) ? Color.appOrange : Color.clear, lineWidth: 2.5)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .card()
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("安全提示", systemImage: "exclamationmark.shield")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.appDanger)
+                        Text("该二维码等同于账号密码，任何人获得后都可以使用你的学习通会话。请当面分享，切勿发到群聊或公开网络。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineSpacing(2)
+                    }
+                    .card()
+
+                    ShareLink(item: shareURL) {
+                        Label("分享链接", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+
+                    Button {
+                        UIPasteboard.general.string = shareURL
+                        app.toast = ToastMessage(text: "链接已复制", isError: false)
+                    } label: {
+                        Label("复制链接", systemImage: "doc.on.doc")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+
+                    Button("查看链接文本") { showLink = true }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.appTeal)
+                }
+                .padding()
+            }
+            .background(Color.appPage)
+            .navigationTitle("分享代签")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showLink) {
+                NavigationStack {
+                    ScrollView {
+                        Text(shareURL)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .padding()
+                    }
+                    .navigationTitle("导入链接")
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium])
+            }
+        }
+    }
+
+    private func faceThumbnail(_ face: FaceImage) -> some View {
+        Group {
+            if let image = UIImage(contentsOfFile: Persistence.faceFileURL(objectID: face.objectId).path) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Color.appElevated
+                    Image(systemName: "person.crop.square").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}

@@ -1,0 +1,218 @@
+import SwiftUI
+
+struct CourseListView: View {
+    @Environment(AppModel.self) private var app
+    @State private var showSchools = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                header
+                quickActions
+                coursesSection
+                footer
+            }
+            .padding(.horizontal, AppTheme.pagePadding)
+            .padding(.bottom, 24)
+        }
+        .background(Color.appPage)
+        .scrollIndicators(.hidden)
+        .toolbar(.hidden, for: .navigationBar)
+        .refreshable {
+            await app.loadCourses()
+        }
+        .task {
+            if app.courses.isEmpty, !app.isLoadingCourses {
+                await app.loadCourses()
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            AsyncAvatar(
+                url: app.client?.profile?.pictureURL ?? "",
+                name: app.displayName,
+                size: 46
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(greeting)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(app.displayName.isEmpty ? "同学" : app.displayName)
+                    .font(.system(.title3, design: .rounded).weight(.bold))
+            }
+            Spacer()
+            Menu {
+                ForEach(app.schools) { school in
+                    Button {
+                        app.switchFID(school.fid)
+                    } label: {
+                        if school.fid == app.configuredFID {
+                            Label(school.name, systemImage: "checkmark")
+                        } else {
+                            Text(school.name)
+                        }
+                    }
+                }
+                if app.schools.isEmpty {
+                    Text("暂无学校信息")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "building.columns")
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                }
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.appCard)
+                .clipShape(Capsule())
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<11: return "早上好"
+        case 11..<14: return "中午好"
+        case 14..<18: return "下午好"
+        default: return "晚上好"
+        }
+    }
+
+    private var quickActions: some View {
+        HStack(spacing: 10) {
+            Button {
+                app.openQRScanner()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.system(size: 18, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("扫码签到")
+                            .font(.subheadline.weight(.semibold))
+                        Text("现场二维码")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(Color.appCard)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                Task { await app.loadCourses() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 18, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("刷新课程")
+                            .font(.subheadline.weight(.semibold))
+                        Text("同步最新活动")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(Color.appCard)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var coursesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SectionHeader(title: "我的课程", subtitle: app.courses.isEmpty ? nil : "共 \(app.courses.count) 门课程")
+                if app.isLoadingCourses {
+                    ProgressView().tint(.appOrange)
+                }
+            }
+            if app.courses.isEmpty {
+                if app.isLoadingCourses {
+                    LoadingStateView(text: "正在拉取课程")
+                } else {
+                    EmptyStateView(
+                        icon: "books.vertical",
+                        title: "还没有课程",
+                        message: "下拉刷新，或检查当前账号的学校单位是否选择正确。",
+                        actionTitle: "重新加载",
+                        action: { Task { await app.loadCourses() } }
+                    )
+                    .card()
+                }
+            } else {
+                LazyVStack(spacing: 10) {
+                    ForEach(app.courses) { course in
+                        NavigationLink(value: Route.courseDetail(course)) {
+                            CourseRow(course: course)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("已签到 \(app.data.analysis.total) 次")
+            Spacer()
+            Text("位置 \(app.data.analysis.locationSign) · 二维码 \(app.data.analysis.qrCodeSign)")
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .padding(.top, 6)
+    }
+}
+
+struct CourseRow: View {
+    let course: ChaoxingCourse
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: URL(string: course.imageURL)) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    ZStack {
+                        Color.appElevated
+                        Image(systemName: "book.closed.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(width: 84, height: 62)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(course.courseName)
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(course.teacherName ?? course.schools ?? "学习通课程")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                if course.isCloneSession {
+                    Pill(text: "克隆会话", color: .appPurple)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .card(padding: 10)
+    }
+}

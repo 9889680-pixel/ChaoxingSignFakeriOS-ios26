@@ -1,0 +1,580 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class AppModel {
+    var phase: AppPhase = .loading
+    var data: StoredData
+    var clientInfo: ClientInfo
+    var client: ChaoxingClient?
+    var courses: [ChaoxingCourse] = []
+    var activitiesByCourse: [String: [SignActivity]] = [:]
+    var isLoadingCourses = false
+    var isLoggingIn = false
+    var isImporting = false
+    var loginError: String?
+    var prefillPhone = ""
+    var toast: ToastMessage?
+    var route: [Route] = []
+    var selectedTab: AppTab = .sign
+    var otherUserClients: [String: ChaoxingClient] = [:]
+    var pendingImport: OtherUserShared?
+    var showImportSheet = false
+    var lastRefresh = Date()
+    var showLoginRequired = false
+
+    init() {
+        let loaded = Persistence.load()
+        data = loaded
+        clientInfo = ClientInfo.resolve(
+            userAgent: loaded.preferences.customizedUserAgent,
+            packageName: loaded.preferences.customizedPackageName
+        )
+    }
+
+    var isDevelopedMode: Bool { data.preferences.isDevelopedMode }
+    var alwaysForceSign: Bool { data.preferences.alwaysForceSign }
+    var favoriteLocations: [StoredLocation] { data.favoriteLocations }
+
+    var displayName: String {
+        client?.profile?.name ?? client?.phoneNumber ?? ""
+    }
+
+    var schools: [SchoolUnit] {
+        client?.profile?.fidList ?? []
+    }
+
+    var configuredFID: Int {
+        client?.configuredFID ?? 0
+    }
+
+    func bootstrap() async {
+        #if DEBUG
+        if seedDemoIfRequested() { return }
+        #endif
+        if !data.agreeTerms {
+            phase = .welcome
+            return
+        }
+        guard let stored = data.loginSession, !stored.phoneNumber.isEmpty else {
+            prefillPhone = data.loginSession?.phoneNumber ?? ""
+            phase = .login
+            return
+        }
+        prefillPhone = stored.phoneNumber
+        do {
+            let restored = try await AuthService.restoreClient(
+                from: stored,
+                clientInfo: clientInfo,
+                installation: data.installation
+            )
+            client = restored
+            let session = await restored.storedSession()
+            data.loginSession = session
+            save()
+            phase = .main
+            await loadCourses()
+            await processPendingImport()
+        } catch {
+            loginError = "自动登录失败，可能是遇到了网络问题或修改了学习通密码。"
+            phase = .login
+        }
+    }
+
+    func agreeTerms() {
+        data.agreeTerms = true
+        save()
+        phase = .login
+    }
+
+    func login(phone: String, password: String) async {
+        guard !isLoggingIn else { return }
+        isLoggingIn = true
+        loginError = nil
+        defer { isLoggingIn = false }
+        do {
+            let stored = data.loginSession?.phoneNumber == phone ? data.loginSession : nil
+            let newClient = try await AuthService.createClient(
+                phoneNumber: phone,
+                password: password,
+                clientInfo: clientInfo,
+                installation: data.installation,
+                stored: stored
+            )
+            client = newClient
+            let session = await newClient.storedSession(isObsolete: false)
+            data.loginSession = session
+            data.agreeTerms = true
+            save()
+            prefillPhone = phone
+            phase = .main
+            await loadCourses()
+            await processPendingImport()
+        } catch {
+            loginError = message(for: error)
+        }
+    }
+
+    func logout() {
+        client = nil
+        data.loginSession = nil
+        otherUserClients.removeAll()
+        courses = []
+        activitiesByCourse = [:]
+        save()
+        route = []
+        phase = .login
+    }
+
+    func loadCourses() async {
+        guard let client else { return }
+        isLoadingCourses = true
+        defer { isLoadingCourses = false }
+        do {
+            courses = try await CourseService.fetchCourses(client: client)
+            lastRefresh = Date()
+        } catch {
+            if case AppError.sessionExpired = error {
+                do {
+                    guard let stored = data.loginSession else { throw error }
+                    let restored = try await AuthService.restoreClient(
+                        from: stored,
+                        clientInfo: clientInfo,
+                        installation: data.installation
+                    )
+                    self.client = restored
+                    courses = try await CourseService.fetchCourses(client: restored)
+                } catch {
+                    showLoginRequired = true
+                }
+            } else {
+                toast = ToastMessage(text: message(for: error), isError: true)
+            }
+        }
+    }
+
+    func activities(for course: ChaoxingCourse, force: Bool = false) async -> [SignActivity] {
+        guard let client else { return [] }
+        if !force, let cached = activitiesByCourse[course.id] {
+            return cached
+        }
+        do {
+            let list = try await ActivityService.fetchActivities(client: client, course: course)
+            activitiesByCourse[course.id] = list
+            return list
+        } catch {
+            toast = ToastMessage(text: message(for: error), isError: true)
+            return []
+        }
+    }
+
+    func open(_ activity: SignActivity) async {
+        guard let client else { return }
+        do {
+            let destination = try ActivityService.destination(for: activity, client: client)
+            open(destination)
+        } catch {
+            toast = ToastMessage(text: message(for: error), isError: true)
+        }
+    }
+
+    func open(_ destination: SignDestination) {
+        switch destination.kind {
+        case .location: route.append(.location(destination))
+        case .photo: route.append(.photo(destination))
+        case .qrCode: route.append(.qr(destination))
+        case .gesture: route.append(.gesture(destination))
+        case .password: route.append(.password(destination))
+        case .unknown: toast = ToastMessage(text: "不支持此签到类型", isError: true)
+        }
+    }
+
+    func openQRScanner() {
+        route.append(.qr(nil))
+    }
+
+    func accountChoices() -> [AccountChoice] {
+        var result: [AccountChoice] = []
+        if let client {
+            result.append(
+                AccountChoice(
+                    id: client.phoneNumber,
+                    name: client.profile?.name ?? "我",
+                    isSelf: true,
+                    isObsolete: false,
+                    maskedPhone: mask(client.phoneNumber)
+                )
+            )
+        }
+        for session in data.otherUsers {
+            result.append(
+                AccountChoice(
+                    id: session.phoneNumber,
+                    name: session.name,
+                    isSelf: false,
+                    isObsolete: session.isObsoleteSession,
+                    maskedPhone: session.maskedPhone
+                )
+            )
+        }
+        return result
+    }
+
+    func client(for account: AccountChoice) async throws -> ChaoxingClient {
+        if account.isSelf {
+            guard let client else { throw AppError.sessionExpired }
+            return client
+        }
+        if let cached = otherUserClients[account.id] {
+            return cached
+        }
+        guard let stored = data.otherUsers.first(where: { $0.phoneNumber == account.id }) else {
+            throw AppError.sessionExpired
+        }
+        do {
+            let created = try await AuthService.restoreClient(
+                from: stored,
+                clientInfo: clientInfo,
+                installation: data.installation
+            )
+            otherUserClients[account.id] = created
+            let updated = await created.storedSession(isObsolete: false)
+            if let index = data.otherUsers.firstIndex(where: { $0.phoneNumber == account.id }) {
+                data.otherUsers[index] = updated
+                save()
+            }
+            return created
+        } catch {
+            if let index = data.otherUsers.firstIndex(where: { $0.phoneNumber == account.id }) {
+                data.otherUsers[index].isObsoleteSession = true
+                save()
+            }
+            throw error
+        }
+    }
+
+    func switchFID(_ fid: Int) {
+        guard let client, client.configuredFID != fid else { return }
+        client.configuredFID = fid
+        Task { await client.http.updateFID(fid) }
+        if data.loginSession?.phoneNumber == client.phoneNumber {
+            data.loginSession?.configuredFid = fid
+            if var cookies = data.loginSession?.cookies {
+                for index in cookies.indices where cookies[index].name == "fid" {
+                    cookies[index].value = String(fid)
+                }
+                data.loginSession?.cookies = cookies
+            }
+            save()
+        }
+        Task { await loadCourses() }
+    }
+
+    func makeShareURL(selectedFaceIDs: [String]) -> String {
+        guard let session = data.loginSession else { return "" }
+        return OtherUserService.shareURL(store: data, session: session, selectedFaceIDs: selectedFaceIDs)
+    }
+
+    func importShared(_ shared: OtherUserShared) async {
+        guard !isImporting else { return }
+        isImporting = true
+        defer { isImporting = false }
+        do {
+            var store = data
+            let (status, session) = try await OtherUserService.save(
+                shared: shared,
+                store: &store,
+                clientInfo: clientInfo,
+                installation: data.installation,
+                selfPhone: client?.phoneNumber
+            )
+            data = store
+            save()
+            otherUserClients[session.phoneNumber] = nil
+            toast = ToastMessage(text: "\(session.name)(\(session.phoneNumber)) \(status.message)", isError: false)
+        } catch {
+            toast = ToastMessage(text: message(for: error), isError: true)
+        }
+    }
+
+    func handleImportURL(_ url: URL) async {
+        guard let shared = OtherUserService.parseImportURL(url) else {
+            toast = ToastMessage(text: "错误的链接格式，请重新打开链接导入", isError: true)
+            return
+        }
+        if phase == .main {
+            await importShared(shared)
+        } else {
+            pendingImport = shared
+            showImportSheet = true
+        }
+    }
+
+    func processPendingImport() async {
+        guard phase == .main, let shared = pendingImport else { return }
+        pendingImport = nil
+        await importShared(shared)
+    }
+
+    func deleteOtherUser(_ phone: String) {
+        var store = data
+        OtherUserService.delete(phoneNumber: phone, store: &store)
+        data = store
+        otherUserClients[phone] = nil
+        save()
+        toast = ToastMessage(text: "已删除该代签用户", isError: false)
+    }
+
+    @discardableResult
+    func resetDeviceCode(for phone: String) -> String {
+        var store = data
+        let code = OtherUserService.resetDeviceCode(
+            phoneNumber: phone,
+            store: &store,
+            selfClient: client?.phoneNumber == phone ? client : nil
+        )
+        data = store
+        otherUserClients[phone] = nil
+        save()
+        if client?.phoneNumber == phone {
+            client?.deviceCode = code
+        }
+        return code
+    }
+
+    func markObsolete(_ phone: String) {
+        var store = data
+        OtherUserService.markObsolete(phoneNumber: phone, store: &store)
+        data = store
+        otherUserClients[phone] = nil
+        save()
+    }
+
+    func saveFaceImage(phoneNumber: String, data imageData: Data, objectID: String) throws {
+        let fileURL = Persistence.faceFileURL(objectID: objectID)
+        try imageData.write(to: fileURL, options: [.atomic])
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.complete],
+            ofItemAtPath: fileURL.path
+        )
+        var images = data.faceConfigures[phoneNumber] ?? []
+        if !images.contains(where: { $0.objectId == objectID }) {
+            images.append(FaceImage(objectId: objectID, useCount: 0, isFailureBefore: false))
+        }
+        data.faceConfigures[phoneNumber] = images
+        save()
+    }
+
+    func deleteFaceImage(phoneNumber: String, objectID: String) {
+        if let index = data.faceConfigures[phoneNumber]?.firstIndex(where: { $0.objectId == objectID }) {
+            data.faceConfigures[phoneNumber]?.remove(at: index)
+            try? FileManager.default.removeItem(at: Persistence.faceFileURL(objectID: objectID))
+            save()
+        }
+    }
+
+    func faces(for phoneNumber: String) -> [FaceImage] {
+        data.faceConfigures[phoneNumber] ?? []
+    }
+
+    func addFavoriteLocation(_ location: StoredLocation) {
+        guard !data.favoriteLocations.contains(where: { $0.id == location.id }) else { return }
+        data.favoriteLocations.append(location)
+        save()
+    }
+
+    func removeFavoriteLocation(_ location: StoredLocation) {
+        data.favoriteLocations.removeAll { $0.id == location.id }
+        save()
+    }
+
+    func rememberLocation(_ location: StoredLocation, classId: Int, asLastSigned: Bool) {
+        data.classSelectedLocations[String(classId)] = location
+        if asLastSigned {
+            data.lastSignedLocation = location
+        }
+        save()
+    }
+
+    func rememberedLocation(classId: Int) -> StoredLocation? {
+        data.classSelectedLocations[String(classId)] ?? data.lastSignedLocation
+    }
+
+    func incrementSign(_ kind: SignType, isOtherUser: Bool) {
+        switch kind {
+        case .location: data.analysis.locationSign += 1
+        case .qrCode: data.analysis.qrCodeSign += 1
+        case .photo:
+            data.analysis.photoSign += 1
+        case .gesture: data.analysis.gestureSign += 1
+        case .password: data.analysis.passwordSign += 1
+        case .unknown: break
+        }
+        if isOtherUser { data.analysis.otherUserSign += 1 }
+        save()
+    }
+
+    func updatePreferences(_ mutate: (inout Preferences) -> Void) {
+        var preferences = data.preferences
+        mutate(&preferences)
+        data.preferences = preferences
+        clientInfo = ClientInfo.resolve(
+            userAgent: preferences.customizedUserAgent,
+            packageName: preferences.customizedPackageName
+        )
+        save()
+        Task { await refreshUserAgents() }
+    }
+
+    func refreshUserAgents() async {
+        await client?.updateClientInfo(clientInfo)
+        for cached in otherUserClients.values {
+            await cached.updateClientInfo(clientInfo)
+        }
+    }
+
+    func save() {
+        Persistence.save(data)
+    }
+
+    func message(for error: Error) -> String {
+        if let appError = error as? AppError {
+            return appError.errorDescription ?? appError.localizedDescription
+        }
+        return error.localizedDescription
+    }
+
+    private func mask(_ phone: String) -> String {
+        guard phone.count >= 7 else { return phone }
+        return "\(phone.prefix(3))****\(phone.suffix(4))"
+    }
+
+    #if DEBUG
+    private func seedDemoIfRequested() -> Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("--ui-demo") else { return false }
+        let profile = UserProfile(
+            uid: 10001,
+            fid: 1001,
+            name: "演示用户",
+            uname: "demo_student",
+            pictureURL: "",
+            puid: 20002,
+            phoneNumber: "13800000000",
+            imEncryptedPassword: "",
+            clientID: nil,
+            fidList: [SchoolUnit(fid: 1001, name: "演示大学"), SchoolUnit(fid: 1002, name: "第二学院")]
+        )
+        let session = StoredSession(
+            phoneNumber: profile.phoneNumber,
+            encryptedPassword: "demo",
+            cookies: [],
+            name: profile.name,
+            uid: profile.uid,
+            puid: profile.puid,
+            configuredFid: profile.fid,
+            deviceCode: DeviceInfoBuilder.randomDeviceCode(),
+            isNotRandomizedDeviceCode: false,
+            isDeviceCodeDuplicatedSignBefore: false,
+            uniqueId: Crypto.randomHex(byteCount: 16),
+            deviceModel: DeviceInfoBuilder.localDeviceModel,
+            isObsoleteSession: false,
+            isEnhancedDeviceInformation: true
+        )
+        let demoClient = ChaoxingClient(
+            phoneNumber: profile.phoneNumber,
+            encryptedPassword: "demo",
+            uniqueID: session.uniqueId,
+            deviceModel: session.deviceModel,
+            clientInfo: .default,
+            installation: data.installation,
+            configuredFID: profile.fid,
+            deviceCode: session.deviceCode,
+            cookies: []
+        )
+        demoClient.profile = profile
+        client = demoClient
+        data.agreeTerms = true
+        data.loginSession = session
+        courses = [
+            ChaoxingCourse(courseName: "移动应用开发", teacherName: "张老师", courseId: 9001, classId: 8001, className: "移动应用开发", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false),
+            ChaoxingCourse(courseName: "计算机网络原理", teacherName: "李老师", courseId: 9002, classId: 8002, className: "计算机网络原理", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false),
+            ChaoxingCourse(courseName: "操作系统", teacherName: "王老师", courseId: 9003, classId: 8003, className: "操作系统", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false),
+            ChaoxingCourse(courseName: "数据库系统概论", teacherName: "赵老师", courseId: 9004, classId: 8004, className: "数据库系统概论", imageURL: ChaoxingCourse.placeholderImage, schools: "演示大学", isCloneSession: false)
+        ]
+        data.otherUsers = [
+            StoredSession(
+                phoneNumber: "13900000001",
+                encryptedPassword: "demo2",
+                cookies: [],
+                name: "同学甲",
+                uid: 10002,
+                puid: 20003,
+                configuredFid: 1001,
+                deviceCode: DeviceInfoBuilder.randomDeviceCode(),
+                isNotRandomizedDeviceCode: true,
+                isDeviceCodeDuplicatedSignBefore: false,
+                uniqueId: Crypto.randomHex(byteCount: 16),
+                deviceModel: "23127PN0CC",
+                isObsoleteSession: false,
+                isEnhancedDeviceInformation: true
+            ),
+            StoredSession(
+                phoneNumber: "13900000002",
+                encryptedPassword: "demo3",
+                cookies: [],
+                name: "同学乙",
+                uid: 10003,
+                puid: 20004,
+                configuredFid: 1001,
+                deviceCode: DeviceInfoBuilder.randomDeviceCode(),
+                isNotRandomizedDeviceCode: false,
+                isDeviceCodeDuplicatedSignBefore: false,
+                uniqueId: Crypto.randomHex(byteCount: 16),
+                deviceModel: "2206123SC",
+                isObsoleteSession: false,
+                isEnhancedDeviceInformation: true
+            )
+        ]
+        data.analysis = AnalysisCounters(locationSign: 12, qrCodeSign: 9, photoSign: 4, clickSign: 2, gestureSign: 3, otherUserSign: 18, passwordSign: 5)
+        if let demoCourse = courses.first {
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            activitiesByCourse[demoCourse.id] = [
+                SignActivity(startTime: now - 120000, endTime: now + 1800000, userStatus: 0, otherId: "4", isLook: false, type: 2, activeType: 0, nameOne: "位置签到", id: 5566, status: 1, nameFour: "", course: demoCourse, ext: ""),
+                SignActivity(startTime: now - 300000, endTime: now + 600000, userStatus: 1, otherId: "2", isLook: true, type: 2, activeType: 0, nameOne: "二维码签到", id: 5567, status: 1, nameFour: "", course: demoCourse, ext: ""),
+                SignActivity(startTime: now - 3600000, endTime: now - 1800000, userStatus: 0, otherId: "0", isLook: false, type: 74, activeType: 0, nameOne: "拍照签到", id: 5568, status: 1, nameFour: "", course: demoCourse, ext: ""),
+                SignActivity(startTime: now - 7200000, endTime: nil, userStatus: 3, otherId: "5", isLook: true, type: 2, activeType: 0, nameOne: "签到码签到", id: 5569, status: 1, nameFour: "", course: demoCourse, ext: "")
+            ]
+        }
+        phase = .main
+        if arguments.contains("--tab-other") { selectedTab = .otherUsers }
+        if arguments.contains("--tab-settings") { selectedTab = .settings }
+        if arguments.contains("--screen-qr") {
+            selectedTab = .sign
+            route = [.qr(nil)]
+        }
+        if arguments.contains("--screen-photo") {
+            selectedTab = .sign
+            route = [.photo(SignDestination(kind: .photo, activeId: 5570, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
+        }
+        if arguments.contains("--screen-gesture") {
+            selectedTab = .sign
+            route = [.gesture(SignDestination(kind: .gesture, activeId: 5571, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
+        }
+        if arguments.contains("--screen-location") {
+            selectedTab = .sign
+            route = [.location(SignDestination(kind: .location, activeId: 5566, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
+        }
+        if arguments.contains("--screen-course"), let demoCourse = courses.first {
+            selectedTab = .sign
+            route = [.courseDetail(demoCourse)]
+        }
+        if arguments.contains("--screen-password") {
+            selectedTab = .sign
+            route = [.password(SignDestination(kind: .password, activeId: 5567, classId: 8001, courseId: 9001, extContent: "", startTime: Int64(Date().timeIntervalSince1970 * 1000) - 60000, endTime: Int64(Date().timeIntervalSince1970 * 1000) + 1800000, isCloneSession: false, isOldSignVersion: false, chatId: nil, staticQRCode: nil, qrCode: nil, courseName: "移动应用开发"))]
+        }
+        return true
+    }
+    #endif
+}

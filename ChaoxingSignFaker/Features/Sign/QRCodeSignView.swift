@@ -1,0 +1,308 @@
+import SwiftUI
+
+struct QRCodeSignView: View {
+    let destination: SignDestination?
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var flow: SignFlowModel?
+    @State private var activeDestination: SignDestination?
+    @State private var payload: QRCodePayload?
+    @State private var isScanning = false
+    @State private var isPreparing = false
+    @State private var qrExpired = false
+    @State private var showAccountSheet = false
+    @State private var showFaceSheet = false
+    @State private var locationService = LocationService()
+    @State private var errorMessage: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if isPreparing {
+                    LoadingStateView(text: "正在解析签到二维码").card()
+                } else if let flow, let activeDestination {
+                    content(flow, destination: activeDestination)
+                } else {
+                    scanPromptCard
+                }
+            }
+            .padding(.horizontal, AppTheme.pagePadding)
+            .padding(.vertical, 14)
+        }
+        .background(Color.appPage)
+        .navigationTitle("二维码签到")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isScanning = true
+                } label: {
+                    Image(systemName: "qrcode.viewfinder")
+                }
+            }
+        }
+        .onAppear {
+            if flow == nil {
+                isScanning = true
+            }
+        }
+        .onChange(of: locationService.updateToken) { _, _ in
+            guard let flow,
+                  flow.signInfo.intValue("ifopenAddress") == 1,
+                  let coordinate = locationService.currentBD09 else { return }
+            flow.location = SignLocation(
+                latitude: coordinate.latitude,
+                longitude: coordinate.longitude,
+                address: locationService.currentAddress
+            )
+        }
+        .fullScreenCover(isPresented: $isScanning) {
+            QRScannerScreen(onCode: handleScannedCode, onFailure: { message in
+                errorMessage = message
+            })
+        }
+        .sheet(isPresented: $showAccountSheet) {
+            if let flow {
+                AccountSelectorSheet(
+                    accounts: flow.accounts,
+                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 })
+                )
+            }
+        }
+        .sheet(isPresented: $showFaceSheet) {
+            if let flow {
+                FaceSelectionSheet(accounts: flow.selectedAccounts) { choices in
+                    flow.faceChoices.merge(choices) { _, new in new }
+                }
+            }
+        }
+        .sheet(item: captchaBinding) { prompt in
+            CaptchaSheet(prompt: prompt) { resolution in
+                flow?.session?.resolveCaptcha(resolution)
+            }
+        }
+        .task(id: payload?.code) {
+            guard payload?.code != nil else { return }
+            while !Task.isCancelled {
+                if let signer = flow?.signer, let payload,
+                   await signer.isQRCodeExpired(payload) == true {
+                    qrExpired = true
+                    return
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    private var captchaBinding: Binding<CaptchaPrompt?> {
+        Binding(
+            get: { flow?.session?.captcha },
+            set: { newValue in if newValue == nil { flow?.session?.resolveCaptcha(nil) } }
+        )
+    }
+
+    private var scanPromptCard: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "qrcode.viewfinder")
+                .font(.system(size: 52, weight: .light))
+                .foregroundStyle(Color.appPurple)
+            Text("扫描老师展示的签到二维码")
+                .font(.system(.headline, design: .rounded))
+            Text("二维码会被持续读取。为多个班级签到后，可以重新扫描新的二维码继续签到。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.caption)
+                    .foregroundStyle(Color.appDanger)
+            }
+            Button("打开相机扫描") { isScanning = true }
+                .buttonStyle(PrimaryButtonStyle())
+        }
+        .padding(24)
+        .card()
+    }
+
+    @ViewBuilder
+    private func content(_ flow: SignFlowModel, destination: SignDestination) -> some View {
+        SignScreenHeader(destination: destination, subtitle: "二维码签到")
+        if qrExpired {
+            VStack(spacing: 10) {
+                Label("二维码已过期", systemImage: "qrcode.viewfinder")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.appDanger)
+                Text("请重新扫描老师最新展示的二维码。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("重新扫描") { rescanned() }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .frame(maxWidth: 180)
+            }
+            .card()
+        } else if flow.isLoading {
+            LoadingStateView(text: "正在签到预检").card()
+        } else if let error = flow.errorMessage {
+            VStack(spacing: 10) {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("重新加载") { Task { await flow.load() } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .frame(maxWidth: 180)
+            }
+            .card()
+        } else if flow.status != .ready {
+            SignNotReadyView(status: flow.status, onBack: { dismiss() }, onSignForOthers: { flow.allowSignForOthers() }).card()
+        } else {
+            if let signOut = flow.signOut {
+                SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
+            }
+
+            HStack(spacing: 10) {
+                IconBadge(icon: "checkmark.seal.fill", color: .appSuccess)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("二维码已读取")
+                        .font(.subheadline.weight(.semibold))
+                    Text(payload?.isStatic == true ? "静态二维码" : "动态二维码")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("重新扫描") { rescanned() }
+                    .font(.footnote.weight(.semibold))
+            }
+            .card(padding: 12)
+
+            if flow.signInfo.intValue("ifopenAddress") == 1 {
+                HStack(spacing: 10) {
+                    IconBadge(icon: "location.fill", color: .appTeal)
+                    Text(flow.location?.address ?? "正在获取当前位置")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                }
+                .card(padding: 12)
+            }
+
+            SignAccountsSection(
+                accounts: flow.accounts,
+                selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
+                showSheet: $showAccountSheet
+            )
+
+            FaceSummaryCard(
+                isRequired: flow.isFaceRequired,
+                accounts: flow.selectedAccounts,
+                choices: flow.faceChoices,
+                onTap: { showFaceSheet = true }
+            )
+
+            SignProgressView(rows: flow.session?.rows ?? [])
+
+            SignPrimaryAction(
+                title: flow.session?.allSucceeded == true ? "全部账号已签到" : "为 \(flow.selection.count) 个账号签到",
+                isEnabled: payload != nil && !flow.selection.isEmpty,
+                isLoading: flow.session?.isSigning ?? false
+            ) {
+                start(flow, destination: destination)
+            }
+
+            if flow.session?.allSucceeded == true {
+                Button("扫描新的二维码") { rescanned() }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+    }
+
+    private func handleScannedCode(_ code: String) {
+        isScanning = false
+        errorMessage = nil
+        if let url = URL(string: code), OtherUserService.parseImportURL(url) != nil {
+            Task {
+                await app.handleImportURL(url)
+                dismiss()
+            }
+            return
+        }
+        if code.hasPrefix("cxsignfaker://import") {
+            if let url = URL(string: code), let shared = OtherUserService.parseImportURL(url) {
+                Task {
+                    await app.importShared(shared)
+                    dismiss()
+                }
+                return
+            }
+        }
+        do {
+            let parsed = try SignHelper.parseQRCode(code)
+            payload = parsed
+            Task { await prepare(parsed) }
+        } catch {
+            errorMessage = app.message(for: error)
+            isScanning = true
+        }
+    }
+
+    private func prepare(_ parsed: QRCodePayload) async {
+        guard let client = app.client else { return }
+        isPreparing = true
+        qrExpired = false
+        do {
+            let resolved = try await SignHelper.destination(fromQR: parsed, client: client)
+            if resolved.kind != .qrCode {
+                isPreparing = false
+                app.open(resolved)
+                dismiss()
+                return
+            }
+            activeDestination = resolved
+            let model = SignFlowModel(app: app, destination: resolved)
+            flow = model
+            await model.load(initialQRCode: parsed)
+            if model.signInfo.intValue("ifopenAddress") == 1 {
+                locationService.start()
+            }
+            if model.signInfo.intValue("ifopenAddress") == 1, let coordinate = locationService.currentBD09 {
+                model.location = SignLocation(
+                    latitude: coordinate.latitude,
+                    longitude: coordinate.longitude,
+                    address: locationService.currentAddress
+                )
+            }
+        } catch {
+            errorMessage = app.message(for: error)
+        }
+        isPreparing = false
+    }
+
+    private func start(_ flow: SignFlowModel, destination: SignDestination) {
+        if qrExpired {
+            rescanned()
+            return
+        }
+        guard let payload else { return }
+        if flow.needsFaceSelection {
+            showFaceSheet = true
+            return
+        }
+        flow.startSign { account, client in
+            let faceID = try await flow.faceObjectID(for: account, client: client)
+            return SignPayload(
+                location: flow.location,
+                faceObjectID: faceID,
+                qrPayload: payload
+            )
+        }
+    }
+
+    private func rescanned() {
+        flow = nil
+        activeDestination = nil
+        payload = nil
+        qrExpired = false
+        isScanning = true
+    }
+}
