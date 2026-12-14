@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png">
+    <img alt="随地大小签" src="docs/assets/logo-light.png" width="520">
+  </picture>
+</p>
+
 # ChaoxingSignFaker for iOS
 
 [![GitHub stars](https://img.shields.io/github/stars/whohhnb/ChaoxingSignFakeriOS?style=flat-square)](https://github.com/whohhnb/ChaoxingSignFakeriOS)
