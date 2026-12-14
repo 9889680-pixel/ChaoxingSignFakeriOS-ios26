@@ -121,14 +121,28 @@ struct BrandMark: View {
             RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color.appOrange, Color(red: 0.976, green: 0.404, blue: 0.224)],
+                        colors: [
+                            Color(red: 1.0, green: 0.659, blue: 0.318),
+                            Color(red: 0.992, green: 0.494, blue: 0.282)
+                        ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: size * 0.46, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.95))
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.115, style: .continuous)
+                    .fill(Color.white.opacity(0.38))
+                    .frame(width: size * 0.43, height: size * 0.43)
+                    .offset(x: -size * 0.04, y: -size * 0.05)
+                RoundedRectangle(cornerRadius: size * 0.115, style: .continuous)
+                    .fill(Color.white)
+                    .frame(width: size * 0.43, height: size * 0.43)
+                    .offset(x: size * 0.04, y: size * 0.05)
+                Image(systemName: "checkmark")
+                    .font(.system(size: size * 0.22, weight: .bold))
+                    .foregroundStyle(Color(red: 0.949, green: 0.357, blue: 0.204))
+                    .offset(x: size * 0.04, y: size * 0.05)
+            }
         }
         .frame(width: size, height: size)
         .shadow(color: Color.appOrange.opacity(0.3), radius: 16, y: 8)
