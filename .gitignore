@@ -1,6 +1,48 @@
+# macOS
 .DS_Store
-build/
-DerivedData/
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode user state
 *.xcuserstate
 xcuserdata/
+*.xcuserdatad/
 *.xcworkspace/xcuserdata/
+
+# Xcode build products and archives
+build/
+DerivedData/
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.xcarchive/
+*.xcresult/
+*.hmap
+*.moved-aside
+*.xccheckout
+*.xcscmblueprint
+timeline.xctimeline
+playground.xcworkspace/
+
+# Swift Package Manager
+.swiftpm/
+.build/
+Packages/
+
+# Dependency managers (not used, guard against accidental commits)
+Pods/
+Carthage/Build/
+
+# Fastlane
+fastlane/report.xml
+fastlane/test_output/
+
+# Editors and temporary files
+.idea/
+.vscode/
+*.swp
+*~
+*.log
+*.tmp
+*.temp
