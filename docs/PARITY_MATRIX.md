@@ -26,8 +26,8 @@
 | `GestureSignScreen` | `GestureSignView` | ✅ | 自绘手势、校验、自动获取、旧版绕过 |
 | `PasswordSignScreen` | `PasswordSignView` | ✅ | 数字键盘、自动校验、旧版 |
 | `OtherUserScreen` | `OtherUsersView` + `ShareQRSheet` + `AddOtherUserSheet` | 🟡 | 列表/分享/导入/删除/设备码；无标签、分组、批量管理、克隆入口 |
-| `GroupListScreen` | — | ⏳ M6 | 依赖 Easemob REST |
-| `GroupDetailScreen` | — | ⏳ M6 | 同上 |
+| `GroupListScreen` | `IMGroupsView` | ✅ | Easemob REST 群列表 |
+| `GroupDetailScreen` | `IMGroupDetailView` | ✅ | 群消息 protobuf 解码 + 签到入口 |
 | `SettingScreen` | `SettingsView` | 🟡 | 账号/学校/客户端/偏好/统计/关于；无排行榜、标签、课程表、外部查询权限、隐藏命令 |
 | `IntroduceScreen` | — | ❌ | Android 中为空文件、未使用 |
 | `ImportOtherUserActivity` | `OtherUsersView` + `.onOpenURL` | ✅ | `cxsignfaker://import` |
@@ -74,12 +74,12 @@
 | 一台设备登录多账号（扫码/链接添加） | ✅ | 分享 QR、链接导入、扫码导入 |
 | 任意指定位置完成位置签到 | 🟡 | 地图选点/定位/收藏；无百度 POI 搜索 |
 | 图库照片完成拍照签到 | ✅ | 风格化 + 云盘上传 |
-| 为多人完成二维码签到 | 🟡 | 多账号顺序签到；需每次重新扫码，未做持续扫描队列 |
+| 为多人完成二维码签到 | ✅ | 多账号顺序签到 + 保持取景连续扫码 |
 | 点击签到 | ✅ | PhotoSigner 无 objectId 分支 |
 | 自动滑动验证码 | 🟡 | 手动滑块完整可用；无本地模型自动识别 |
 | 签到后的签退 | ✅ | 签退状态识别 + 跳转 |
 | 手势签到、签到码签到 | ✅ | 图案校验/自动获取/数字键盘 |
-| 从群聊获取签到 | ⏳ M6 | Easemob REST + protobuf |
+| 从群聊获取签到 | ✅ | Easemob REST + protobuf，未用真实群消息验证 |
 | 自动获取人脸照片 | 🟡 | 支持从学习通资料抓取到人脸库；签到时需选择/复用 |
 | 校园定制版（学在西电） | ✅ | 客户端预设 |
 | 克隆登录 | ⏳ M6 | 仅内存会话，Android 重启即失效 |
@@ -111,7 +111,7 @@
 | 云盘 | `CloudService` | ✅ | multipart、token 缓存 |
 | 代签分享/导入 | `OtherUserService` | ✅ | 设备身份绑定、人脸下载 |
 | 设备码重置 | `OtherUserService.resetDeviceCode` | ✅ | 冲突后自动重试 |
-| IM | — | ⏳ M6 | |
+| IM | ✅ | REST + 手写 protobuf，无商业 SDK |
 | 排行榜 | — | ❌ | |
 | 课程表推荐 | — | ⏳ M7 | 未移植 `ChaoxingLessonHelper` |
 | 天气/推荐 | — | ❌ | 非核心 |
@@ -179,7 +179,7 @@
 ## 8. 未覆盖项与补齐顺序
 
 1. **M5**：二维码连续扫描、iPad 专属布局、完整无障碍、真机矩阵（`signToken`、Keychain、基础限宽/重试已完成）。
-2. **M6**：IM 群聊、Core ML 验证码、克隆登录、App Intents、课程表推荐、标签。
+2. **M6**：Core ML 验证码、克隆登录、App Intents、课程表推荐、标签。
 3. **M7**：真机矩阵、TestFlight、隐私清单、法务、AGPL 合规、崩溃监控（脱敏）。
 
 详见 `MIGRATION_PLAN.md` §8。

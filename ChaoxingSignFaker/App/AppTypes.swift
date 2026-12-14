@@ -22,6 +22,8 @@ enum Route: Hashable {
     case password(SignDestination)
     case favoriteLocations
     case faceGallery(String)
+    case imGroups
+    case imGroup(GroupInfo)
 }
 
 struct ToastMessage: Identifiable, Equatable {

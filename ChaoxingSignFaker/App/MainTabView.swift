@@ -27,6 +27,10 @@ struct MainTabView: View {
                             FavoriteLocationsView()
                         case .faceGallery(let phone):
                             FaceGalleryView(phoneNumber: phone)
+                        case .imGroups:
+                            IMGroupsView()
+                        case .imGroup(let group):
+                            IMGroupDetailView(group: group)
                         }
                     }
             }

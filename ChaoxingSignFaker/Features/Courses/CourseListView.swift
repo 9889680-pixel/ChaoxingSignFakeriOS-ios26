@@ -10,6 +10,7 @@ struct CourseListView: View {
             VStack(spacing: 18) {
                 header
                 quickActions
+                imEntry
                 coursesSection
                 footer
             }
@@ -135,6 +136,33 @@ struct CourseListView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private var imEntry: some View {
+        NavigationLink(value: Route.imGroups) {
+            HStack(spacing: 10) {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.appTeal)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("群聊签到")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("从学习通群聊消息里找签到")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .background(Color.appCard)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var coursesSection: some View {

@@ -260,6 +260,7 @@ struct GroupSignActivity: Codable, Hashable, Identifiable {
     var activeTypeName: String
     var timestamp: Int64
     var isLegacy: Bool
+    var chatId: Int64?
 }
 
 enum SignActivityStatus: String, Codable {

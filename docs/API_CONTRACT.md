@@ -670,7 +670,7 @@ iOS：`OtherUserService.save`。深链支持 `cxsignfaker://import?...`。
 
 ---
 
-## 11. 群聊 / IM（未实现，M6 计划）
+## 11. 群聊 / IM（已实现）
 
 Android 使用 Easemob REST（`ChaoxingIMHelper.kt`）：
 
@@ -685,7 +685,7 @@ Android 使用 Easemob REST（`ChaoxingIMHelper.kt`）：
 - 只处理 `attachmentType == 15`、`att_chat_course`、`atype ∈ {2,74}`。
 - 签到类型由 `atypeName` 中文映射；未知类型回退到 `getPPTActiveInfo`。
 
-iOS 计划：纯 REST + 手写 protobuf 解码，不引入 Easemob SDK。
+iOS：纯 REST + 手写 protobuf 解码，不引入 Easemob SDK。实现位于 `Domain/Services/IMService.swift`、`Core/IM/EasemobProto.swift`。
 
 ---
 

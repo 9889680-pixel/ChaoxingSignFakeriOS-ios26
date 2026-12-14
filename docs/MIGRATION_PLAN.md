@@ -13,7 +13,7 @@
 - 56 个 Swift 源文件、约 10,000 行 Swift；`xcodebuild` Debug 与 Release（模拟器）均构建通过，模拟器构建为 ad-hoc 签名。
 - 已实现 5 类签到的真实请求构造、结果判定、验证码回填、设备码冲突重试、会话过期重登。
 - 已实现代签用户分享/导入/删除/设备码重置、人脸照片本地库、深链导入。
-- 未实现：IM 群聊签到、验证码本地识别模型、克隆登录、排行榜上传、自更新。
+- 未实现：验证码本地识别模型、克隆登录、排行榜上传、自更新。
 
 **完整对齐 Android 仍需 6–9 人周**，路线图见 §9。下面把「为什么这样拆、每个 Android 文件去了哪、哪些行为必须逐字复刻、哪些必须刻意改变」讲清楚。
 
@@ -187,7 +187,7 @@ TabView
 | Photo Picker / MediaStore | PhotosUI `PhotosPicker` | 单选/多选 |
 | PatternLockerView | SwiftUI `Canvas` + `DragGesture` | 自绘九宫格 |
 | ONNX Runtime | 未移植（手动滑块） | M6 Core ML |
-| Hyphenate IM | 未移植（M6 REST + protobuf） | 不引 SDK |
+| Hyphenate IM | REST + 手写 protobuf 已实现 | 不引 SDK |
 | Stackbricks | App Store / TestFlight | 无自更新 |
 | UMeng / Sentry | 无 | 隐私优先 |
 | SharedPreferences（项目禁用） | 文件存储，不用 UserDefaults | 遵守项目规范 |
@@ -209,7 +209,7 @@ TabView
 | `api/ChaoxingFaceHelper.kt` | `Domain/Services/FaceService.swift` | ✅（含 signToken） |
 | `api/ChaoxingCloudDriveHelper.kt` | `Domain/Services/CloudService.swift` | ✅ |
 | `api/ChaoxingOtherUserHelper.kt` | `Domain/Services/OtherUserService.swift` | ✅（核心路径） |
-| `api/ChaoxingIMHelper.kt` | 无 | ⏳ M6 |
+| `api/ChaoxingIMHelper.kt` | `IMService.swift` / `EasemobProto.swift` | ✅ REST + 手写 protobuf |
 | `api/ChaoxingCaptchaPredictor.kt` | 无 | ⏳ M6（Core ML） |
 | `signer/ChaoxingSigner.kt` | `ChaoxingSigner.swift`（基类 + 子类方法） | ✅ |
 | `signer/ChaoxingSignHandler.kt` | `App/SignSession.swift` | ✅ |
@@ -217,7 +217,7 @@ TabView
 | `entity/*` | `Core/Models/Models.swift` | ✅ |
 | `utilities/StoredData`、proto | `Core/Models/StoredModels.swift`、`Persistence.swift` | ✅（结构重设计） |
 | `utilities/ChaoxingAnalyser.kt` | 仅本地计数 | ⏳ 远端上传 M7 |
-| `screen/*` | `Features/*` | ✅ 核心页；IM 页未移植 |
+| `screen/*` | `Features/*` | ✅ 核心页 + IM 群列表/详情 |
 | `components/*` | `Features/Sign/*`、`DesignSystem/*` | ✅ 核心组件；部分复杂弹窗合并 |
 | `ui/theme/*` | `DesignSystem/Theme.swift` | ✅ 重新设计 |
 | `ImportOtherUserActivity` | `OtherUsersView` + `.onOpenURL` | ✅ |
@@ -352,7 +352,7 @@ analysisUUID
 | 里程碑 | 内容 | 预估 |
 | --- | --- | --- |
 | M5 生产加固 | iPad 专属布局、完整无障碍、真机矩阵（`signToken`、Keychain、基础限宽/重试、过期自动重扫、保持取景连续签到已完成） | 2–3 周 |
-| M6 能力补齐 | IM 群聊（REST + protobuf）、Core ML 验证码、克隆登录、App Intents/Universal Link、课程表推荐 | 4–5 周 |
+| M6 能力补齐 | Core ML 验证码、克隆登录、App Intents/Universal Link、课程表推荐（IM 群聊已完成） | 3–4 周 |
 | M7 发布 | 真机矩阵、TestFlight、隐私清单、法务、AGPL 合规、监控（无 PII） | 2–3 周 |
 
 > 估算基于单人全职；不含学习通接口再次变更导致的返工。
@@ -417,7 +417,7 @@ analysisUUID
 - [x] 深链导入。
 - [ ] 真实账号端到端验证（需测试账号）。
 - [x] 人脸 `signToken`（合成 RSA 密钥验证）。
-- [ ] IM 群聊（M6）。
+- [x] IM 群聊（REST + protobuf）。
 - [x] Keychain 迁移（签名构建验证）。
 - [ ] 真实账号带 `clientId` 的人脸签到。
 - [ ] 真机相机/定位矩阵（M7）。

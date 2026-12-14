@@ -22,11 +22,11 @@
 - 人脸 `signToken`：解析 `clientId` 的 RSA 公钥运算并生成 `signToken`，合成密钥验证通过
 - 设置：自定义 UA 和包名、跳过签到前检查、收藏位置、本地统计
 - iPad 内容限宽 / 课程双列、基础 Dynamic Type、VoiceOver 标签与手势数字输入替代
+- 群聊签到：Easemob token、群列表、历史消息 protobuf 解析、从群消息打开签到
 - 深链 `cxsignfaker://import`
 
 ## 还没做
 
-- 群聊 / IM 签到。Android 版通过 Easemob 的 REST 接口和 protobuf 解析群消息，iOS 还没接。
 - 验证码自动识别。Android 用 ONNX 模型预测滑块位置，iOS 目前只有手动滑块。
 - 克隆登录。Android 版把代签用户的会话放在内存里，退出即失效；iOS 没有做。
 - 排行榜上传和应用自更新。iOS 版不连接远端统计，更新走 App Store 或 TestFlight。
@@ -150,11 +150,11 @@ App Store 审核和 AGPL 许可证都有不确定性。真要分发，建议先�
 
 已经验证的：Debug / Release 构建；AES-CBC、RSA、UA、设备信息 JSON；Store 编解码和损坏备份；Keychain 迁移和签名构建；用合成 RSA 密钥验证 `clientId` 解密与 `signToken`；二维码解析、`location` JSON；本地 mock server 的 302 Set-Cookie 和重定向；模拟器逐页看过，iPhone 与 iPad 均跑过演示数据；iPhone 12 Pro 真机相机扫码测试通过；本地 mock server 协议 harness 五类签到与验证码模式均 5/5 通过。
 
-没有验证的：真实账号的完整签到、真机定位 / 相册、多账号连续签到、连续扫码的长时间取景与二维码刷新、真实账号带 `clientId` 的人脸签到、IM。
+没有验证的：真实账号的完整签到、真机定位 / 相册、多账号连续签到、连续扫码的长时间取景与二维码刷新、真实账号带 `clientId` 的人脸签到、真实群聊消息。
 
 ## 后面
 
-先补连续扫码、iPad / 无障碍和真机适配，再做 IM 群聊、Core ML 验证码和克隆登录，最后处理 TestFlight 和合规。具体拆分在 [docs/MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md)。
+先补连续扫码、iPad / 无障碍和真机适配，再做 Core ML 验证码、克隆登录和 App Intents，最后处理 TestFlight 和合规。具体拆分在 [docs/MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md)。
 
 ## 文档
 

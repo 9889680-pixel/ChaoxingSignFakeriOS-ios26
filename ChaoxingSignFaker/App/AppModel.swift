@@ -19,6 +19,7 @@ final class AppModel {
     var route: [Route] = []
     var selectedTab: AppTab = .sign
     var otherUserClients: [String: ChaoxingClient] = [:]
+    private var imConfigCache: [String: IMConfig] = [:]
     var pendingImport: OtherUserShared?
     var showImportSheet = false
     var lastRefresh = Date()
@@ -131,6 +132,7 @@ final class AppModel {
         client = nil
         data.loginSession = nil
         otherUserClients.removeAll()
+        imConfigCache.removeAll()
         courses = []
         activitiesByCourse = [:]
         save()
@@ -361,6 +363,33 @@ final class AppModel {
         data = store
         otherUserClients[phone] = nil
         save()
+    }
+
+    func imConfig() async throws -> IMConfig {
+        guard let client else { throw AppError.sessionExpired }
+        if let cached = imConfigCache[client.phoneNumber] { return cached }
+        let config = try await IMService.config(client: client)
+        imConfigCache[client.phoneNumber] = config
+        return config
+    }
+
+    func imGroups() async throws -> [GroupInfo] {
+        guard let client else { throw AppError.sessionExpired }
+        return try await IMService.groups(client: client, config: try await imConfig())
+    }
+
+    func imActivities(group: GroupInfo) async throws -> [GroupSignActivity] {
+        guard let client else { throw AppError.sessionExpired }
+        return try await IMService.activities(
+            client: client,
+            config: try await imConfig(),
+            group: group
+        )
+    }
+
+    func imDestination(activity: GroupSignActivity) async throws -> SignDestination {
+        guard let client else { throw AppError.sessionExpired }
+        return try await IMService.destination(activity: activity, client: client)
     }
 
     func saveFaceImage(phoneNumber: String, data imageData: Data, objectID: String) throws {
