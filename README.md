@@ -1,14 +1,14 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png">
-    <img alt="随地大小签" src="docs/assets/logo-light.png" width="520">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/whohhnb/ChaoxingSignFakeriOS/main/docs/assets/logo-dark.png?v=1.0.0">
+    <img alt="随地大小签" src="https://raw.githubusercontent.com/whohhnb/ChaoxingSignFakeriOS/main/docs/assets/logo-light.png?v=1.0.0" width="520">
   </picture>
 </p>
 
 # ChaoxingSignFaker for iOS
 
-[![GitHub stars](https://img.shields.io/github/stars/whohhnb/ChaoxingSignFakeriOS?style=flat-square)](https://github.com/whohhnb/ChaoxingSignFakeriOS)
-[![GitHub license](https://img.shields.io/github/license/whohhnb/ChaoxingSignFakeriOS?style=flat-square)](https://github.com/whohhnb/ChaoxingSignFakeriOS/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/whohhnb/ChaoxingSignFakeriOS?style=flat-square&cacheSeconds=3600)](https://github.com/whohhnb/ChaoxingSignFakeriOS)
+[![GitHub license](https://img.shields.io/github/license/whohhnb/ChaoxingSignFakeriOS?style=flat-square&cacheSeconds=3600)](https://github.com/whohhnb/ChaoxingSignFakeriOS/blob/main/LICENSE)
 ![Platform](https://img.shields.io/badge/platform-iOS%2017%2B-lightgrey?style=flat-square)
 ![Swift](https://img.shields.io/badge/Swift-5.9%2B-orange?style=flat-square)
 
@@ -23,8 +23,22 @@
 ## 使用
 
 > [!NOTE]
-> 需要 iOS 17.0+，构建需要 macOS + Xcode 16.4+ 目前没有 App Store 或 TestFlight 包，需要自己编译
+> 支持 iOS 17.0+
+>
+> 可以从 Releases 下载未签名 IPA，也可以自己编译
+>
+> 没有 App Store 或 TestFlight 包
 
+### 从 Release 下载
+
+- 前往 [Releases](https://github.com/whohhnb/ChaoxingSignFakeriOS/releases)
+- 下载文件名带 `unsigned.ipa` 的安装包
+- 使用自己的证书签名，或用 AltStore / TrollStore / Sideloadly 安装
+- 未签名 IPA 不能直接在普通设备安装
+
+### 自己编译
+
+- 需要 macOS + Xcode 16.4+
 - 用 Xcode 打开 `ChaoxingSignFaker.xcodeproj`，真机记得选自己的 Development Team
 - 登录用自己的学习通账号，没有内置测试账号
 - 模拟器没有摄像头，扫码页可以手动输码；位置页可以直接点地图选点
