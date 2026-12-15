@@ -436,7 +436,7 @@ struct QRScannerScreen: View {
                             .foregroundStyle(.white)
                     }
                     if failureMessage == QRScannerNotice.cameraPermissionDenied {
-                        QRScannerSettingsButton()
+                        SystemSettingsButton()
                     }
                 }
                 .padding(.horizontal, 18)
@@ -555,20 +555,5 @@ struct QRManualInputSheet: View {
             }
         }
         .presentationDetents([.medium])
-    }
-}
-
-struct QRScannerSettingsButton: View {
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        Button("去设置") {
-            if let url = URL(string: UIApplication.openSettingsURLString) {
-                openURL(url)
-            }
-        }
-        .buttonStyle(SecondaryButtonStyle())
-        .frame(maxWidth: 180)
-        .accessibilityLabel("打开系统设置")
     }
 }

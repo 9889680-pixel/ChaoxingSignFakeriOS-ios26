@@ -15,7 +15,8 @@ struct LocationSignView: View {
     @State private var showAccountSheet = false
     @State private var showFaceSheet = false
     @State private var showFavorites = false
-    @State private var mapError: String?
+    @State private var isWaitingForCurrentLocation = false
+    @State private var addressResolutionID = UUID()
 
     var body: some View {
         ScrollView {
@@ -40,22 +41,30 @@ struct LocationSignView: View {
                 await model.load()
                 if let location = model.location {
                     moveCamera(to: location)
-                    if location.address.isEmpty {
-                        await resolveAddress(for: location)
-                    }
                 }
-                locationService.start()
+            }
+            locationService.start()
+            if let location = flow?.location, location.address.isEmpty {
+                await resolveAddress(for: location)
             }
         }
         .onChange(of: locationService.updateToken) { _, _ in
-            guard let coordinate = locationService.currentBD09, flow?.location == nil else { return }
-            let location = SignLocation(
-                latitude: coordinate.latitude,
-                longitude: coordinate.longitude,
-                address: locationService.currentAddress
-            )
-            flow?.location = location
-            moveCamera(to: location)
+            guard let coordinate = locationService.currentBD09 else { return }
+            if isWaitingForCurrentLocation || flow?.location == nil {
+                isWaitingForCurrentLocation = false
+                applyCurrentLocation(coordinate)
+            }
+        }
+        .onChange(of: locationService.authorizationStatus) { _, status in
+            if status == .denied || status == .restricted {
+                isWaitingForCurrentLocation = false
+            }
+        }
+        .onDisappear {
+            locationService.stop()
+            isWaitingForCurrentLocation = false
+            isResolvingAddress = false
+            addressResolutionID = UUID()
         }
         .sheet(isPresented: $showAccountSheet) {
             if let flow {
@@ -75,6 +84,7 @@ struct LocationSignView: View {
         .sheet(isPresented: $showFavorites) {
             FavoriteLocationPicker { stored in
                 let location = stored.signLocation
+                isWaitingForCurrentLocation = false
                 self.flow?.location = location
                 moveCamera(to: location)
             }
@@ -200,13 +210,16 @@ struct LocationSignView: View {
 
                 Button {
                     if let location = flow.location {
-                        app.addFavoriteLocation(StoredLocation(
+                        let added = app.addFavoriteLocation(StoredLocation(
                             address: location.address,
                             label: location.address,
                             latitude: location.latitude,
                             longitude: location.longitude
                         ))
-                        app.toast = ToastMessage(text: "已收藏该位置", isError: false)
+                        app.toast = ToastMessage(
+                            text: added ? "已收藏该位置" : "这个位置已经收藏",
+                            isError: false
+                        )
                     }
                 } label: {
                     Image(systemName: "bookmark.fill")
@@ -217,7 +230,7 @@ struct LocationSignView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(flow.location == nil)
+                .disabled(flow.location == nil || isResolvingAddress || flow.location?.address.isEmpty != false)
                 .accessibilityLabel("收藏当前位置")
             }
             .padding(.top, 10)
@@ -243,10 +256,13 @@ struct LocationSignView: View {
             }
 
             if locationService.authorizationStatus == .denied || locationService.authorizationStatus == .restricted {
-                Text("定位权限未开启，可点击地图手动选点，或在系统设置中允许定位。")
-                    .font(.caption2)
-                    .foregroundStyle(Color.appDanger)
-                    .padding(.top, 8)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("定位权限未开启，可点击地图手动选点，或在系统设置中允许定位。")
+                        .font(.caption2)
+                        .foregroundStyle(Color.appDanger)
+                    SystemSettingsButton()
+                }
+                .padding(.top, 8)
             }
         }
         .card(padding: 10)
@@ -323,8 +339,8 @@ struct LocationSignView: View {
             SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
 
             SignPrimaryAction(
-                title: "为 \(flow.selection.count) 个账号签到",
-                isEnabled: flow.location != nil && !flow.selection.isEmpty,
+                title: primaryActionTitle(flow),
+                isEnabled: flow.location != nil && !flow.selection.isEmpty && isLocationInRange(flow),
                 isLoading: flow.session?.isSigning ?? false
             ) {
                 if flow.needsFaceSelection {
@@ -339,12 +355,46 @@ struct LocationSignView: View {
         }
     }
 
+    private func primaryActionTitle(_ flow: SignFlowModel) -> String {
+        if flow.location == nil {
+            return "请先选择签到位置"
+        }
+        if !isLocationInRange(flow) {
+            return "位置超出签到范围"
+        }
+        if flow.selection.isEmpty {
+            return "请选择签到账号"
+        }
+        return "为 \(flow.selection.count) 个账号签到"
+    }
+
+    private func isLocationInRange(_ flow: SignFlowModel) -> Bool {
+        guard let target = flow.locationDetail, target.isAvailable, target.range > 0,
+              let selected = flow.location else { return true }
+        let distance = CoordinateConverter.distance(
+            from: CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude),
+            to: CLLocationCoordinate2D(latitude: selected.latitude, longitude: selected.longitude)
+        )
+        return distance <= Double(target.range)
+    }
+
     private func useCurrentLocation() {
+        guard locationService.authorizationStatus != .denied,
+              locationService.authorizationStatus != .restricted else {
+            app.toast = ToastMessage(text: "定位权限未开启，请在系统设置中允许定位", isError: true)
+            return
+        }
         locationService.start()
         guard let coordinate = locationService.currentBD09 ?? locationService.currentWGS84.map({ CoordinateConverter.wgs84ToBD09($0) }) else {
+            isWaitingForCurrentLocation = true
             app.toast = ToastMessage(text: "正在获取当前位置，请稍候", isError: false)
             return
         }
+        isWaitingForCurrentLocation = false
+        applyCurrentLocation(coordinate)
+    }
+
+    private func applyCurrentLocation(_ coordinate: CLLocationCoordinate2D) {
         let location = SignLocation(
             latitude: coordinate.latitude,
             longitude: coordinate.longitude,
@@ -352,10 +402,13 @@ struct LocationSignView: View {
         )
         flow?.location = location
         moveCamera(to: location)
-        Task { await resolveAddress(for: location) }
+        if location.address.isEmpty {
+            Task { await resolveAddress(for: location) }
+        }
     }
 
     private func selectFromMap(_ mapCoordinate: CLLocationCoordinate2D) {
+        isWaitingForCurrentLocation = false
         let bd = CoordinateConverter.mapKitToBD09(mapCoordinate)
         let location = SignLocation(latitude: bd.latitude, longitude: bd.longitude, address: "")
         flow?.location = location
@@ -375,11 +428,14 @@ struct LocationSignView: View {
     }
 
     private func resolveAddress(for location: SignLocation) async {
+        let requestID = UUID()
+        addressResolutionID = requestID
         isResolvingAddress = true
         let wgs = CoordinateConverter.bd09ToWGS84(
             CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
         )
         let address = await locationService.resolveAddress(latitude: wgs.latitude, longitude: wgs.longitude)
+        guard addressResolutionID == requestID else { return }
         if flow?.location === location {
             location.address = address
         }

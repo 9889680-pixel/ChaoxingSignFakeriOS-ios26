@@ -298,7 +298,7 @@ struct QRCodeSignView: View {
                     .multilineTextAlignment(.center)
             }
             if errorMessage == QRScannerNotice.cameraPermissionDenied {
-                QRScannerSettingsButton()
+                SystemSettingsButton()
             }
             if let photoError {
                 Text(photoError)
@@ -528,7 +528,7 @@ struct QRCodeSignView: View {
                     .multilineTextAlignment(.center)
             }
             if liveError == QRScannerNotice.cameraPermissionDenied {
-                QRScannerSettingsButton()
+                SystemSettingsButton()
             }
             if let photoError {
                 Text(photoError)

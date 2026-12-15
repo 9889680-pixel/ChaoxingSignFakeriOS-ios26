@@ -779,10 +779,16 @@ final class AppModel {
         data.faceConfigures[phoneNumber] ?? []
     }
 
-    func addFavoriteLocation(_ location: StoredLocation) {
-        guard !data.favoriteLocations.contains(where: { $0.id == location.id }) else { return }
+    @discardableResult
+    func addFavoriteLocation(_ location: StoredLocation) -> Bool {
+        let isDuplicate = data.favoriteLocations.contains {
+            abs($0.latitude - location.latitude) < 0.00001
+                && abs($0.longitude - location.longitude) < 0.00001
+        }
+        guard !isDuplicate else { return false }
         data.favoriteLocations.append(location)
         save()
+        return true
     }
 
     func removeFavoriteLocation(_ location: StoredLocation) {
