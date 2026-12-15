@@ -266,7 +266,9 @@ struct QRCodeSignView: View {
                         onSignForOthers: {
                             self.preflightStatus = nil
                             pendingForOthers = true
-                            coordinator.isScanning = true
+                            pendingContinuous = false
+                            waitingForContinuousCode = false
+                            errorMessage = nil
                         },
                         isSignOut: destination?.isSignOut == true,
                         attendance: preflightAttendance
@@ -300,6 +302,11 @@ struct QRCodeSignView: View {
             Image(systemName: "qrcode.viewfinder")
                 .font(.system(size: 52, weight: .light))
                 .foregroundStyle(Color.appPurple)
+            if pendingForOthers {
+                Label("将为其他账号签到", systemImage: "person.2.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.appTeal)
+            }
             Text("扫描老师展示的签到二维码")
                 .font(.system(.headline, design: .rounded))
             Text("普通扫码会直接进入批量签到。连续扫码模式会保持取景，老师刷新二维码后自动继续为剩余账号签到。")
@@ -311,9 +318,8 @@ struct QRCodeSignView: View {
                     .font(.caption)
                     .foregroundStyle(Color.appDanger)
             }
-            Button("打开相机扫描") {
+            Button("普通扫码") {
                 pendingContinuous = false
-                pendingForOthers = false
                 waitingForContinuousCode = false
                 errorMessage = nil
                 coordinator.isScanning = true
@@ -321,7 +327,6 @@ struct QRCodeSignView: View {
             .buttonStyle(PrimaryButtonStyle())
             Button("连续扫码模式") {
                 pendingContinuous = true
-                pendingForOthers = false
                 waitingForContinuousCode = true
                 errorMessage = nil
             }
@@ -402,7 +407,7 @@ struct QRCodeSignView: View {
     }
 
     private var continuousAccountPreview: String {
-        let accounts = app.accountChoices()
+        let accounts = app.accountChoices().filter { !pendingForOthers || !$0.isSelf }
         if accounts.isEmpty { return "暂无可签到账号" }
         let names = accounts.prefix(3).map { $0.name.isEmpty ? $0.maskedPhone : $0.name }
         let suffix = accounts.count > 3 ? " 等 \(accounts.count) 个账号" : ""
