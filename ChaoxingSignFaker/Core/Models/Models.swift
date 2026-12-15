@@ -68,7 +68,15 @@ struct ChaoxingCourse: Codable, Hashable, Identifiable {
 
 enum ActivityLifecycle {
     static func isEnded(status: Int?, endTime: Int64?, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Bool {
-        if let status, status != 0, status != 1 { return true }
+        if let status {
+            if status == 1 { return false }
+            if status != 0 { return true }
+        }
+        guard let endTime, endTime > 0 else { return false }
+        return now > endTime
+    }
+
+    static func isLate(endTime: Int64?, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Bool {
         guard let endTime, endTime > 0 else { return false }
         return now > endTime
     }

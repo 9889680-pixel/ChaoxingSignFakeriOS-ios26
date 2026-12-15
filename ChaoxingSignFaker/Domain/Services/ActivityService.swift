@@ -95,6 +95,7 @@ enum ActivityService {
             throw AppError.unsupported("不支持此签到类型")
         }
         let ended = activity.isEnded
+        let isLate = ActivityLifecycle.isLate(endTime: activity.endTime)
         return SignDestination(
             kind: kind,
             activeId: activity.id,
@@ -109,7 +110,7 @@ enum ActivityService {
             staticQRCode: nil,
             qrCode: nil,
             courseName: activity.course.courseName,
-            isLate: ended,
+            isLate: isLate,
             isEnded: ended
         )
     }
@@ -126,6 +127,7 @@ enum ActivityService {
         let rawType = data.intValue("otherId")
         let status = data.intValue("status")
         let ended = ActivityLifecycle.isEnded(status: status, endTime: endTime)
+        let isLate = ActivityLifecycle.isLate(endTime: endTime)
         let kind = SignType(rawValue: String(rawType)) ?? .unknown
         guard kind != .unknown else {
             throw AppError.unsupported("不支持此签到类型")
@@ -144,7 +146,7 @@ enum ActivityService {
             staticQRCode: nil,
             qrCode: nil,
             courseName: nil,
-            isLate: ended,
+            isLate: isLate,
             isEnded: ended
         )
     }
