@@ -3,6 +3,10 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
+enum QRScannerNotice {
+    static let cameraPermissionDenied = "未获得相机权限，请在设置中允许使用相机"
+}
+
 struct QRScannerView: UIViewControllerRepresentable {
     var isContinuous: Bool = false
     var controller: QRScannerController
@@ -105,13 +109,13 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
                         self.startSession()
                     } else {
                         self.controller?.markCameraUnavailable()
-                        self.onFailure?("未获得相机权限，请在设置中允许使用相机")
+                        self.onFailure?(QRScannerNotice.cameraPermissionDenied)
                     }
                 }
             }
         default:
             controller?.markCameraUnavailable()
-            onFailure?("未获得相机权限，请在设置中允许使用相机")
+            onFailure?(QRScannerNotice.cameraPermissionDenied)
         }
         #endif
     }
@@ -319,6 +323,7 @@ struct QRScannerScreen: View {
     var onCode: (String) -> Void
     var onFailure: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var failureMessage: String?
     @State private var showManual = false
     @State private var controls = QRScannerController()
@@ -327,6 +332,9 @@ struct QRScannerScreen: View {
     @State private var isRecognizingImage = false
     @State private var pendingCodes: [String] = []
     @State private var showCodeSelection = false
+    @State private var showsZoomHUD = false
+    @State private var zoomHUDTask: Task<Void, Never>?
+    @State private var cameraRetryToken = UUID()
 
     private var isInputBusy: Bool {
         showManual || showPhotoPicker || isRecognizingImage || showCodeSelection
@@ -349,6 +357,7 @@ struct QRScannerScreen: View {
                 }
             )
             .ignoresSafeArea()
+            .id(cameraRetryToken)
 
             VStack {
                 HStack {
@@ -375,7 +384,7 @@ struct QRScannerScreen: View {
                                 .background(.black.opacity(0.45))
                                 .clipShape(Circle())
                         }
-                        .accessibilityLabel(controls.isTorchOn ? "关闭手电筒" : "打开手电筒")
+                        .accessibilityLabel(controls.isTorchOn ? "关闭相机补光" : "打开相机补光")
                     }
                     Button {
                         showPhotoPicker = true
@@ -426,6 +435,9 @@ struct QRScannerScreen: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white)
                     }
+                    if failureMessage == QRScannerNotice.cameraPermissionDenied {
+                        QRScannerSettingsButton()
+                    }
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 22)
@@ -436,6 +448,34 @@ struct QRScannerScreen: View {
                 .frame(width: 240, height: 240)
                 .shadow(color: .black.opacity(0.3), radius: 12)
                 .allowsHitTesting(false)
+
+            if showsZoomHUD {
+                VStack {
+                    Text(String(format: "%.1f×", controls.zoomFactor))
+                        .font(.system(.headline, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.55), in: Capsule())
+                        .padding(.top, 66)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+        .onChange(of: controls.zoomFactor) { _, _ in
+            showZoomHUD()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active,
+                  failureMessage == QRScannerNotice.cameraPermissionDenied,
+                  AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
+            failureMessage = nil
+            cameraRetryToken = UUID()
+        }
+        .onDisappear {
+            zoomHUDTask?.cancel()
         }
         .onAppear {
             #if targetEnvironment(simulator)
@@ -449,48 +489,28 @@ struct QRScannerScreen: View {
                 onCode(code)
             }
         }
-        .photosPicker(
-            isPresented: $showPhotoPicker,
-            selection: $pickerItem,
-            matching: .images
-        )
-        .onChange(of: pickerItem) { _, item in
-            guard let item else { return }
-            Task { await recognize(item) }
-        }
-        .sheet(isPresented: $showCodeSelection) {
-            QRCodeSelectionSheet(codes: pendingCodes) { code in
-                showCodeSelection = false
+        .qrImageImport(
+            isPickerPresented: $showPhotoPicker,
+            pickerItem: $pickerItem,
+            isRecognizing: $isRecognizingImage,
+            pendingCodes: $pendingCodes,
+            isCodeSelectionPresented: $showCodeSelection,
+            errorMessage: $failureMessage,
+            onCode: { code in
                 onCode(code)
                 dismiss()
             }
-        }
+        )
     }
 
-    private func recognize(_ item: PhotosPickerItem) async {
-        showPhotoPicker = false
-        failureMessage = nil
-        isRecognizingImage = true
-        defer {
-            isRecognizingImage = false
-            pickerItem = nil
+    private func showZoomHUD() {
+        showsZoomHUD = true
+        zoomHUDTask?.cancel()
+        zoomHUDTask = Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            showsZoomHUD = false
         }
-        guard let data = try? await item.loadTransferable(type: Data.self) else {
-            failureMessage = "无法读取图片"
-            return
-        }
-        let codes = await QRImageRecognizer.recognize(data)
-        guard !codes.isEmpty else {
-            failureMessage = "图片里没有识别到二维码"
-            return
-        }
-        if codes.count == 1 {
-            onCode(codes[0])
-            dismiss()
-            return
-        }
-        pendingCodes = codes
-        showCodeSelection = true
     }
 }
 
@@ -535,5 +555,20 @@ struct QRManualInputSheet: View {
             }
         }
         .presentationDetents([.medium])
+    }
+}
+
+struct QRScannerSettingsButton: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button("去设置") {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
+            }
+        }
+        .buttonStyle(SecondaryButtonStyle())
+        .frame(maxWidth: 180)
+        .accessibilityLabel("打开系统设置")
     }
 }

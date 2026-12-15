@@ -45,9 +45,15 @@ final class SignSession {
     }
 
     func resumeUnfinished() {
-        guard !isSigning,
-              let input = storedInput,
-              !storedAccounts.isEmpty else { return }
+        guard let input = storedInput else { return }
+        resumeUnfinished(input: input)
+    }
+
+    func resumeUnfinished(
+        input: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload
+    ) {
+        guard !isSigning, !storedAccounts.isEmpty else { return }
+        storedInput = input
         let targets = storedAccounts.indices.filter { index in
             rows.indices.contains(index)
                 && rows[index].state != .success

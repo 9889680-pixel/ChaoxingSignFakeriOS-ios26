@@ -114,7 +114,7 @@ struct QRScannerControlsBar: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(controls.isTorchOn ? "关闭手电筒" : "打开手电筒")
+                .accessibilityLabel(controls.isTorchOn ? "关闭相机补光" : "打开相机补光")
             }
         }
         .padding(.horizontal, 4)

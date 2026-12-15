@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 import Observation
@@ -7,6 +8,7 @@ struct QRCodeSignView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var flow: SignFlowModel?
     @State private var activeDestination: SignDestination?
     @State private var payload: QRCodePayload?
@@ -35,6 +37,8 @@ struct QRCodeSignView: View {
     @State private var pendingCodes: [String] = []
     @State private var showCodeSelection = false
     @State private var photoError: String?
+    @State private var awaitingContinuousStart = false
+    @State private var cameraRetryToken = UUID()
 
     private var isInputBusy: Bool {
         showManualInput || showPhotoPicker || isRecognizingImage || showCodeSelection
@@ -72,9 +76,21 @@ struct QRCodeSignView: View {
                 longitude: coordinate.longitude,
                 address: locationService.currentAddress
             )
-            if (flow.session?.rows.isEmpty ?? true), let destination = activeDestination {
+            if awaitingContinuousStart, let destination = activeDestination {
+                awaitingContinuousStart = false
+                startContinuous(flow, destination: destination)
+            } else if (flow.session?.rows.isEmpty ?? true), let destination = activeDestination {
                 beginSigningIfPossible(flow, destination: destination)
             }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active,
+                  AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
+            guard errorMessage == QRScannerNotice.cameraPermissionDenied
+                || liveError == QRScannerNotice.cameraPermissionDenied else { return }
+            errorMessage = nil
+            liveError = nil
+            cameraRetryToken = UUID()
         }
         .fullScreenCover(isPresented: $coordinator.isScanning, onDismiss: {
             coordinator.cancelPending()
@@ -109,21 +125,17 @@ struct QRCodeSignView: View {
                 handleManualContinuousCode(code)
             }
         }
-        .photosPicker(
-            isPresented: $showPhotoPicker,
-            selection: $pickerItem,
-            matching: .images
-        )
-        .onChange(of: pickerItem) { _, item in
-            guard let item else { return }
-            Task { await recognizePickedImage(item) }
-        }
-        .sheet(isPresented: $showCodeSelection) {
-            QRCodeSelectionSheet(codes: pendingCodes) { code in
-                showCodeSelection = false
+        .qrImageImport(
+            isPickerPresented: $showPhotoPicker,
+            pickerItem: $pickerItem,
+            isRecognizing: $isRecognizingImage,
+            pendingCodes: $pendingCodes,
+            isCodeSelectionPresented: $showCodeSelection,
+            errorMessage: $photoError,
+            onCode: { code in
                 handleManualContinuousCode(code)
             }
-        }
+        )
         .sheet(item: captchaBinding) { prompt in
             CaptchaSheet(prompt: prompt) { resolution in
                 flow?.session?.resolveCaptcha(resolution)
@@ -251,6 +263,7 @@ struct QRCodeSignView: View {
                 },
                 onFailure: { message in errorMessage = message }
             )
+            .id(cameraRetryToken)
             .frame(height: 260)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             QRScannerControlsBar(controls: scannerController)
@@ -283,6 +296,9 @@ struct QRCodeSignView: View {
                     .font(.caption)
                     .foregroundStyle(Color.appDanger)
                     .multilineTextAlignment(.center)
+            }
+            if errorMessage == QRScannerNotice.cameraPermissionDenied {
+                QRScannerSettingsButton()
             }
             if let photoError {
                 Text(photoError)
@@ -474,6 +490,7 @@ struct QRCodeSignView: View {
                 },
                 onFailure: { message in liveError = message }
             )
+            .id(cameraRetryToken)
             .frame(height: 240)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             QRScannerControlsBar(controls: scannerController)
@@ -510,6 +527,9 @@ struct QRCodeSignView: View {
                     .foregroundStyle(Color.appDanger)
                     .multilineTextAlignment(.center)
             }
+            if liveError == QRScannerNotice.cameraPermissionDenied {
+                QRScannerSettingsButton()
+            }
             if let photoError {
                 Text(photoError)
                     .font(.caption)
@@ -530,6 +550,12 @@ struct QRCodeSignView: View {
             app.toast = ToastMessage(text: "请至少选择一个账号", isError: true)
             return
         }
+        if flow.signInfo.intValue("ifopenAddress") == 1, flow.location == nil {
+            awaitingContinuousStart = true
+            app.toast = ToastMessage(text: "正在获取签到位置，获取后自动开始连续签到", isError: false)
+            return
+        }
+        awaitingContinuousStart = false
         liveFeed.reset(payload)
         liveError = nil
         qrExpired = false
@@ -537,7 +563,7 @@ struct QRCodeSignView: View {
         flow.session?.qrPayloadProvider = { expired in
             await liveFeed.waitForFresh(excluding: expired?.enc)
         }
-        flow.startSign { account, client in
+        let input: @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload = { account, client in
             let faceID = try await flow.faceObjectID(for: account, client: client)
             return SignPayload(
                 location: flow.location,
@@ -545,37 +571,17 @@ struct QRCodeSignView: View {
                 qrPayload: liveFeed.latest ?? payload
             )
         }
+        if let session = flow.session, !session.rows.isEmpty, !session.allSucceeded {
+            session.resumeUnfinished(input: input)
+        } else {
+            flow.startSign(makePayload: input)
+        }
     }
 
     private func stopContinuous(_ flow: SignFlowModel) {
         liveFeed.cancel()
         flow.session?.cancel()
         isLiveScanning = false
-    }
-
-    private func recognizePickedImage(_ item: PhotosPickerItem) async {
-        showPhotoPicker = false
-        photoError = nil
-        isRecognizingImage = true
-        defer {
-            isRecognizingImage = false
-            pickerItem = nil
-        }
-        guard let data = try? await item.loadTransferable(type: Data.self) else {
-            photoError = "无法读取图片"
-            return
-        }
-        let codes = await QRImageRecognizer.recognize(data)
-        guard !codes.isEmpty else {
-            photoError = "图片里没有识别到二维码"
-            return
-        }
-        if codes.count == 1 {
-            handleManualContinuousCode(codes[0])
-            return
-        }
-        pendingCodes = codes
-        showCodeSelection = true
     }
 
     private func handleManualContinuousCode(_ code: String) {
@@ -591,6 +597,20 @@ struct QRCodeSignView: View {
         guard let parsed = try? SignHelper.parseQRCode(code) else {
             liveError = "二维码解析失败"
             return
+        }
+        if parsed.isStatic {
+            liveError = "静态二维码不支持连续扫码"
+            return
+        }
+        if let currentActiveId = activeDestination?.activeId {
+            guard let qrActiveId = parsed.aid else {
+                liveError = "二维码缺少签到活动信息"
+                return
+            }
+            guard qrActiveId == currentActiveId else {
+                liveError = "二维码不属于当前签到活动"
+                return
+            }
         }
         liveError = nil
         photoError = nil
@@ -633,6 +653,10 @@ struct QRCodeSignView: View {
         }
         do {
             let parsed = try SignHelper.parseQRCode(code)
+            if waitingForContinuousCode, parsed.isStatic {
+                errorMessage = "静态二维码不支持连续扫码，请扫描动态二维码"
+                return
+            }
             preflightStatus = nil
             payload = parsed
             if waitingForContinuousCode { isPreparing = true }
@@ -647,6 +671,7 @@ struct QRCodeSignView: View {
 
     private func prepare(_ parsed: QRCodePayload) async {
         let shouldContinue = pendingContinuous
+        awaitingContinuousStart = false
         let shouldContinueForOthers = pendingForOthers
         pendingContinuous = false
         pendingForOthers = false
@@ -654,6 +679,7 @@ struct QRCodeSignView: View {
         currentAlreadySigned = false
         guard let client = app.client else {
             isPreparing = false
+            restoreContinuousWaiting(shouldContinue)
             errorMessage = "登录已失效，请重新登录"
             return
         }
@@ -663,6 +689,11 @@ struct QRCodeSignView: View {
             let resolved = try await SignHelper.destination(fromQR: parsed, client: client)
             if resolved.kind != .qrCode {
                 isPreparing = false
+                if shouldContinue {
+                    restoreContinuousWaiting(true)
+                    errorMessage = "这不是二维码签到活动，请重新扫描"
+                    return
+                }
                 app.open(resolved)
                 dismiss()
                 return
@@ -703,7 +734,14 @@ struct QRCodeSignView: View {
         } catch {
             errorMessage = app.message(for: error)
             isPreparing = false
+            restoreContinuousWaiting(shouldContinue)
         }
+    }
+
+    private func restoreContinuousWaiting(_ shouldContinue: Bool) {
+        guard shouldContinue else { return }
+        pendingContinuous = true
+        waitingForContinuousCode = true
     }
 
     private func beginSigningIfPossible(_ flow: SignFlowModel, destination: SignDestination) {
@@ -777,6 +815,7 @@ struct QRCodeSignView: View {
         pendingContinuous = false
         pendingForOthers = false
         isLiveScanning = false
+        awaitingContinuousStart = false
         errorMessage = nil
         photoError = nil
         showCodeSelection = false
