@@ -248,11 +248,13 @@ final class ChaoxingSigner {
             if text.contains("病假") { return .sickLeave }
             if text.contains("事假") { return .personalLeave }
             if text.contains("公假") { return .officialLeave }
+            if text.contains("请假") { return .leave }
             if text.contains("已过期") { return .expired }
             if text.contains("已过教师设置的截止时间") || text.contains("下次早点哦") {
                 return .expired
             }
-            if text.contains("签到成功") || text.contains("已签到") || text.contains("出勤") {
+            if text.contains("签到成功") || text.contains("已签到") || text.contains("已签")
+                || text.contains("出勤") || text.contains("教师代签") || text.contains("补签") {
                 return .attended
             }
         }
