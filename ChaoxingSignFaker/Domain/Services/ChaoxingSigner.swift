@@ -231,10 +231,6 @@ final class ChaoxingSigner {
         if body.range(of: #"id\s*=\s*["']statuscontent["']"#, options: .regularExpression) != nil {
             return true
         }
-        if let status = Self.firstCapture("signstatus\\s*=\\s*[\"']?(\\d+)[\"']?", in: body),
-           let value = Int(status) {
-            return [1, 2, 3, 9].contains(value)
-        }
         return false
     }
 
@@ -249,16 +245,6 @@ final class ChaoxingSigner {
             if text.contains("已过期") { return .expired }
             if text.contains("签到成功") || text.contains("已签到") || text.contains("出勤") {
                 return .attended
-            }
-        }
-        if let value = firstCapture("var signstatus = (\\d+);", in: body),
-           let status = Int(value) {
-            switch status {
-            case 1: return .attended
-            case 5: return .absent
-            case 7: return .sickLeave
-            case 8: return .personalLeave
-            default: return nil
             }
         }
         return nil
