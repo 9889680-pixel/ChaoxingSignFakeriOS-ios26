@@ -355,6 +355,8 @@ enum AttendanceStatus: String, Codable {
     case sickLeave
     case personalLeave
     case officialLeave
+    case leave
+    case unsigned
     case pending
     case unknown
 
@@ -368,6 +370,8 @@ enum AttendanceStatus: String, Codable {
         case .sickLeave: return "病假"
         case .personalLeave: return "事假"
         case .officialLeave: return "公假"
+        case .leave: return "请假"
+        case .unsigned: return "未签到"
         case .pending: return "待签到"
         case .unknown: return "考勤未同步"
         }
@@ -376,9 +380,16 @@ enum AttendanceStatus: String, Codable {
     static func resolve(
         official: AttendanceStatus?,
         signStatus: SignActivityStatus,
-        isEnded: Bool
+        isEnded: Bool,
+        isSignOut: Bool
     ) -> AttendanceStatus {
-        if let official { return official }
+        if let official {
+            if official == .unsigned {
+                if !isEnded { return .pending }
+                return isSignOut ? .unsigned : .absent
+            }
+            return official
+        }
         if !isEnded, signStatus == .ready { return .pending }
         return .unknown
     }

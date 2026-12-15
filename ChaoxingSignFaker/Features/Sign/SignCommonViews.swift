@@ -91,7 +91,9 @@ struct SignNotReadyView: View {
             case .absent: return "xmark.circle.fill"
             case .expired: return "clock.badge.xmark"
             case .late, .earlyLeave: return "clock.fill"
-            case .sickLeave, .personalLeave, .officialLeave: return "calendar.badge.exclamationmark"
+            case .sickLeave, .personalLeave, .officialLeave, .leave:
+                return "calendar.badge.exclamationmark"
+            case .unsigned: return "minus.circle"
             default: break
             }
         }
@@ -102,8 +104,9 @@ struct SignNotReadyView: View {
         if let officialStatus {
             switch officialStatus {
             case .absent, .expired: return Color.appDanger
-            case .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave:
+            case .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave, .leave:
                 return Color.appOrange
+            case .unsigned: return .secondary
             default: break
             }
         }
@@ -113,8 +116,11 @@ struct SignNotReadyView: View {
     private var statusTitle: String {
         if let officialStatus {
             switch officialStatus {
-            case .absent, .expired, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave:
+            case .absent, .expired, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave,
+                 .leave:
                 return officialStatus.title
+            case .unsigned:
+                return isSignOut ? "未签退" : "未签到"
             default:
                 break
             }
@@ -128,10 +134,12 @@ struct SignNotReadyView: View {
     private var message: String {
         if let officialStatus {
             switch officialStatus {
-            case .absent, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave:
+            case .absent, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave, .leave:
                 return "平台考勤记录为\(officialStatus.title)。"
             case .expired:
                 return "平台考勤记录为已过期。"
+            case .unsigned:
+                return "平台未记录\(isSignOut ? "签退" : "签到")。"
             default:
                 break
             }

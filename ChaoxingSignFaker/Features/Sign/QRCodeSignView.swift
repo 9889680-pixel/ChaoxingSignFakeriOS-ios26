@@ -191,7 +191,8 @@ struct QRCodeSignView: View {
             preflightAttendance = AttendanceStatus.resolve(
                 official: check.attendance,
                 signStatus: status,
-                isEnded: destination.isEnded
+                isEnded: destination.isEnded,
+                isSignOut: destination.isSignOut
             )
             if let pageStatus {
                 if let info = try? await signer.getSignInfo(), !info.isEmpty {

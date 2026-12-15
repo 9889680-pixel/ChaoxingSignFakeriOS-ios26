@@ -214,7 +214,8 @@ struct CourseDetailView: View {
                             value = AttendanceStatus.resolve(
                                 official: check.attendance,
                                 signStatus: check.status,
-                                isEnded: activity.isEnded
+                                isEnded: activity.isEnded,
+                                isSignOut: activity.isSignOut
                             )
                         } catch {
                             value = .unknown
@@ -284,6 +285,10 @@ struct ActivityRow: View {
             return "事假"
         case .officialLeave:
             return "公假"
+        case .leave:
+            return "请假"
+        case .unsigned:
+            return activity.isSignOut ? "未签退" : "未签到"
         case .pending:
             return activity.isSignOut ? "待签退" : "待签到"
         case .unknown:
@@ -297,6 +302,8 @@ struct ActivityRow: View {
         case .absent, .expired: return .appDanger
         case .earlyLeave, .late, .sickLeave, .personalLeave, .officialLeave, .pending:
             return .appOrange
+        case .leave: return .appOrange
+        case .unsigned: return .secondary
         default: return .secondary
         }
     }

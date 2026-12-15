@@ -62,7 +62,8 @@ final class SignFlowModel {
             attendance = AttendanceStatus.resolve(
                 official: check.attendance,
                 signStatus: resolvedStatus,
-                isEnded: destination.isEnded
+                isEnded: destination.isEnded,
+                isSignOut: destination.isSignOut
             )
             if let info = try? await signer.getSignInfo(), !info.isEmpty {
                 signInfo = info

@@ -212,8 +212,14 @@ final class ChaoxingSigner {
         if attendance == .expired {
             return SignPrecheck(status: .expired, attendance: attendance)
         }
-        if attendance != nil || checkAlreadySigned(body) {
+        if let attendance, attendance != .unsigned {
             return SignPrecheck(status: .alreadySigned, attendance: attendance)
+        }
+        if attendance == .unsigned {
+            return SignPrecheck(status: .ready, attendance: attendance)
+        }
+        if checkAlreadySigned(body) {
+            return SignPrecheck(status: .alreadySigned, attendance: nil)
         }
         if body.contains("下次早点哦") {
             return SignPrecheck(status: .expired, attendance: nil)
@@ -247,7 +253,31 @@ final class ChaoxingSigner {
                 return .attended
             }
         }
+        if let status = vueAttendance(in: body) {
+            return status
+        }
         return nil
+    }
+
+    private static func vueAttendance(in body: String) -> AttendanceStatus? {
+        guard let json = firstCapture(
+            #"(?m)^\s*attend:\s*(\{[^\n]*\}),\s*$"#,
+            in: body
+        ), let data = json.data(using: .utf8), let map = try? JSON.map(data),
+           let status = JSON.int(map["status"]) else { return nil }
+        switch status {
+        case 0: return .unsigned
+        case 1, 2, 3: return .attended
+        case 4: return .leave
+        case 5: return .absent
+        case 7: return .sickLeave
+        case 8: return .personalLeave
+        case 9: return .late
+        case 10: return .earlyLeave
+        case 11: return .expired
+        case 12: return .officialLeave
+        default: return nil
+        }
     }
 
     private static func statusContentText(_ body: String) -> String? {
