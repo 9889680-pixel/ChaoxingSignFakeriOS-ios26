@@ -1,34 +1,52 @@
 import AVFoundation
+import PhotosUI
 import SwiftUI
 import UIKit
 
 struct QRScannerView: UIViewControllerRepresentable {
     var isContinuous: Bool = false
+    var controller: QRScannerController
+    var allowsPinch: Bool = false
     var onCode: (String) -> Void
     var onFailure: (String) -> Void
 
     func makeUIViewController(context: Context) -> ScannerViewController {
-        let controller = ScannerViewController()
-        controller.isContinuous = isContinuous
-        controller.onCode = onCode
-        controller.onFailure = onFailure
-        return controller
+        let scanner = ScannerViewController()
+        scanner.isContinuous = isContinuous
+        scanner.allowsPinch = allowsPinch
+        scanner.controller = controller
+        scanner.onCode = onCode
+        scanner.onFailure = onFailure
+        controller.camera = scanner
+        return scanner
     }
 
-    func updateUIViewController(_ uiViewController: ScannerViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: ScannerViewController, context: Context) {
+        uiViewController.isContinuous = isContinuous
+        uiViewController.onCode = onCode
+        uiViewController.onFailure = onFailure
+        if uiViewController.controller !== controller {
+            uiViewController.controller = controller
+            controller.camera = uiViewController
+        }
+    }
 }
 
 final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     var onCode: ((String) -> Void)?
     var onFailure: ((String) -> Void)?
+    weak var controller: QRScannerController?
+    var isContinuous = false
+    var allowsPinch = false
 
     private let session = AVCaptureSession()
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var hasDelivered = false
     private let sessionQueue = DispatchQueue(label: "cxsignfaker.qr.session")
-    var isContinuous = false
+    private var device: AVCaptureDevice?
     private var lastValue: String?
     private var lastValueTime = Date.distantPast
+    private var pinchStartZoom: CGFloat = 1
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -39,12 +57,24 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         startSession()
+        if controller?.isTorchOn == true {
+            applyTorch(true)
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         sessionQueue.async { [weak self] in
-            self?.session.stopRunning()
+            guard let self else { return }
+            self.session.stopRunning()
+            if let device = self.device, device.hasTorch, device.torchMode == .on {
+                do {
+                    try device.lockForConfiguration()
+                    device.torchMode = .off
+                    device.unlockForConfiguration()
+                } catch {
+                }
+            }
         }
     }
 
@@ -55,10 +85,12 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
 
     private func configure() {
         #if targetEnvironment(simulator)
+        controller?.markCameraUnavailable()
         onFailure?("模拟器没有可用的摄像头")
         return
         #else
-        guard let device = AVCaptureDevice.default(for: .video) else {
+        guard let device = preferredDevice() else {
+            controller?.markCameraUnavailable()
             onFailure?("当前设备没有可用的摄像头")
             return
         }
@@ -72,28 +104,57 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
                         self.setup(device: device)
                         self.startSession()
                     } else {
+                        self.controller?.markCameraUnavailable()
                         self.onFailure?("未获得相机权限，请在设置中允许使用相机")
                     }
                 }
             }
         default:
+            controller?.markCameraUnavailable()
             onFailure?("未获得相机权限，请在设置中允许使用相机")
         }
         #endif
     }
 
+    private func preferredDevice() -> AVCaptureDevice? {
+        let types: [AVCaptureDevice.DeviceType] = [
+            .builtInTripleCamera,
+            .builtInDualWideCamera,
+            .builtInDualCamera,
+            .builtInWideAngleCamera
+        ]
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: types,
+            mediaType: .video,
+            position: .back
+        )
+        for type in types {
+            if let device = discovery.devices.first(where: { $0.deviceType == type }) {
+                return device
+            }
+        }
+        return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+    }
+
     private func setup(device: AVCaptureDevice) {
         guard let input = try? AVCaptureDeviceInput(device: device),
               session.canAddInput(input) else {
+            controller?.markCameraUnavailable()
             onFailure?("无法初始化相机")
             return
         }
+        self.device = device
         session.beginConfiguration()
-        session.sessionPreset = .high
         session.addInput(input)
+        if session.canSetSessionPreset(.hd1920x1080) {
+            session.sessionPreset = .hd1920x1080
+        } else {
+            session.sessionPreset = .high
+        }
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else {
             session.commitConfiguration()
+            controller?.markCameraUnavailable()
             onFailure?("无法初始化二维码识别")
             return
         }
@@ -107,6 +168,118 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         preview.frame = view.bounds
         view.layer.addSublayer(preview)
         previewLayer = preview
+
+        installGestures()
+        let maxZoom = min(device.maxAvailableVideoZoomFactor, 6)
+        let torchAvailable = device.hasTorch && device.isTorchModeSupported(.on)
+        controller?.configure(
+            minZoom: device.minAvailableVideoZoomFactor,
+            maxZoom: maxZoom,
+            torchAvailable: torchAvailable
+        )
+    }
+
+    private func installGestures() {
+        if allowsPinch {
+            let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+            view.addGestureRecognizer(pinch)
+        }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        view.addGestureRecognizer(tap)
+    }
+
+    @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            pinchStartZoom = controller?.zoomFactor ?? 1
+        case .changed:
+            let target = pinchStartZoom * gesture.scale
+            controller?.setZoom(target)
+        default:
+            break
+        }
+    }
+
+    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        guard let previewLayer else { return }
+        let location = gesture.location(in: view)
+        let devicePoint = previewLayer.captureDevicePointConverted(fromLayerPoint: location)
+        controller?.focus(at: devicePoint)
+        showFocusIndicator(at: location)
+    }
+
+    private func showFocusIndicator(at point: CGPoint) {
+        let size: CGFloat = 64
+        let indicator = UIView(
+            frame: CGRect(
+                x: point.x - size / 2,
+                y: point.y - size / 2,
+                width: size,
+                height: size
+            )
+        )
+        indicator.layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
+        indicator.layer.borderWidth = 2
+        indicator.layer.cornerRadius = 8
+        indicator.isUserInteractionEnabled = false
+        indicator.alpha = 0
+        view.addSubview(indicator)
+        UIView.animate(withDuration: 0.2, animations: {
+            indicator.alpha = 1
+        }) { _ in
+            UIView.animate(withDuration: 0.4, animations: {
+                indicator.alpha = 0
+            }) { _ in
+                indicator.removeFromSuperview()
+            }
+        }
+    }
+
+    func applyZoom(_ factor: CGFloat) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.device else { return }
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                device.cancelVideoZoomRamp()
+                let minZoom = device.minAvailableVideoZoomFactor
+                let maxZoom = min(device.maxAvailableVideoZoomFactor, 6)
+                device.videoZoomFactor = min(max(factor, minZoom), maxZoom)
+            } catch {
+            }
+        }
+    }
+
+    func applyTorch(_ isOn: Bool) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.device, device.hasTorch,
+                  device.isTorchModeSupported(isOn ? .on : .off) else { return }
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                device.torchMode = isOn ? .on : .off
+            } catch {
+            }
+        }
+    }
+
+    func focus(at point: CGPoint) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.device else { return }
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus) {
+                    device.focusPointOfInterest = point
+                    device.focusMode = .autoFocus
+                }
+                if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.autoExpose) {
+                    device.exposurePointOfInterest = point
+                    device.exposureMode = .autoExpose
+                }
+            } catch {
+            }
+        }
     }
 
     private func startSession() {
@@ -148,18 +321,33 @@ struct QRScannerScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var failureMessage: String?
     @State private var showManual = false
+    @State private var controls = QRScannerController()
+    @State private var showPhotoPicker = false
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var isRecognizingImage = false
+    @State private var pendingCodes: [String] = []
+    @State private var showCodeSelection = false
+
+    private var isInputBusy: Bool {
+        showManual || showPhotoPicker || isRecognizingImage || showCodeSelection
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            QRScannerView(onCode: { code in
-                guard !showManual else { return }
-                onCode(code)
-                dismiss()
-            }, onFailure: { message in
-                failureMessage = message
-                onFailure?(message)
-            })
+            QRScannerView(
+                controller: controls,
+                allowsPinch: true,
+                onCode: { code in
+                    guard !isInputBusy else { return }
+                    onCode(code)
+                    dismiss()
+                },
+                onFailure: { message in
+                    failureMessage = message
+                    onFailure?(message)
+                }
+            )
             .ignoresSafeArea()
 
             VStack {
@@ -176,6 +364,31 @@ struct QRScannerScreen: View {
                     }
                     .accessibilityLabel("关闭扫码")
                     Spacer()
+                    if controls.isTorchAvailable {
+                        Button {
+                            controls.toggleTorch()
+                        } label: {
+                            Image(systemName: controls.isTorchOn ? "bolt.fill" : "bolt")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(controls.isTorchOn ? Color.yellow : Color.white)
+                                .frame(width: 38, height: 38)
+                                .background(.black.opacity(0.45))
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel(controls.isTorchOn ? "关闭手电筒" : "打开手电筒")
+                    }
+                    Button {
+                        showPhotoPicker = true
+                    } label: {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .background(.black.opacity(0.45))
+                            .clipShape(Circle())
+                    }
+                    .disabled(isRecognizingImage || showCodeSelection)
+                    .accessibilityLabel("从相册识别二维码")
                     Button {
                         showManual = true
                     } label: {
@@ -186,6 +399,7 @@ struct QRScannerScreen: View {
                             .background(.black.opacity(0.45))
                             .clipShape(Circle())
                     }
+                    .disabled(isRecognizingImage || showCodeSelection)
                     .accessibilityLabel("手动输入二维码")
                 }
                 .padding(.horizontal, 18)
@@ -194,6 +408,14 @@ struct QRScannerScreen: View {
                 Spacer()
 
                 VStack(spacing: 10) {
+                    if isRecognizingImage {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(.white)
+                            Text("正在识别图片中的二维码")
+                                .font(.footnote)
+                                .foregroundStyle(.white.opacity(0.9))
+                        }
+                    }
                     if let failureMessage {
                         Text(failureMessage)
                             .font(.footnote)
@@ -205,17 +427,19 @@ struct QRScannerScreen: View {
                             .foregroundStyle(.white)
                     }
                 }
-                .padding(.bottom, 46)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 22)
             }
 
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(Color.white.opacity(0.85), lineWidth: 3)
                 .frame(width: 240, height: 240)
                 .shadow(color: .black.opacity(0.3), radius: 12)
+                .allowsHitTesting(false)
         }
         .onAppear {
             #if targetEnvironment(simulator)
-            failureMessage = "模拟器没有可用的摄像头，请点击右上角键盘图标手动输入二维码内容"
+            failureMessage = "模拟器没有可用的摄像头，请使用右上角相册或键盘图标"
             #endif
         }
         .sheet(isPresented: $showManual) {
@@ -225,6 +449,48 @@ struct QRScannerScreen: View {
                 onCode(code)
             }
         }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $pickerItem,
+            matching: .images
+        )
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task { await recognize(item) }
+        }
+        .sheet(isPresented: $showCodeSelection) {
+            QRCodeSelectionSheet(codes: pendingCodes) { code in
+                showCodeSelection = false
+                onCode(code)
+                dismiss()
+            }
+        }
+    }
+
+    private func recognize(_ item: PhotosPickerItem) async {
+        showPhotoPicker = false
+        failureMessage = nil
+        isRecognizingImage = true
+        defer {
+            isRecognizingImage = false
+            pickerItem = nil
+        }
+        guard let data = try? await item.loadTransferable(type: Data.self) else {
+            failureMessage = "无法读取图片"
+            return
+        }
+        let codes = await QRImageRecognizer.recognize(data)
+        guard !codes.isEmpty else {
+            failureMessage = "图片里没有识别到二维码"
+            return
+        }
+        if codes.count == 1 {
+            onCode(codes[0])
+            dismiss()
+            return
+        }
+        pendingCodes = codes
+        showCodeSelection = true
     }
 }
 

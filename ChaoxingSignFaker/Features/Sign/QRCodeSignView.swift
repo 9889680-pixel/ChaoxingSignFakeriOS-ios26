@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import Observation
 
@@ -27,6 +28,17 @@ struct QRCodeSignView: View {
     @State private var waitingForContinuousCode = false
     @State private var currentAlreadySigned = false
     @State private var showManualInput = false
+    @State private var scannerController = QRScannerController()
+    @State private var showPhotoPicker = false
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var isRecognizingImage = false
+    @State private var pendingCodes: [String] = []
+    @State private var showCodeSelection = false
+    @State private var photoError: String?
+
+    private var isInputBusy: Bool {
+        showManualInput || showPhotoPicker || isRecognizingImage || showCodeSelection
+    }
 
     var body: some View {
         @Bindable var coordinator = coordinator
@@ -94,6 +106,21 @@ struct QRCodeSignView: View {
         .sheet(isPresented: $showManualInput) {
             QRManualInputSheet { code in
                 showManualInput = false
+                handleManualContinuousCode(code)
+            }
+        }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $pickerItem,
+            matching: .images
+        )
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task { await recognizePickedImage(item) }
+        }
+        .sheet(isPresented: $showCodeSelection) {
+            QRCodeSelectionSheet(codes: pendingCodes) { code in
+                showCodeSelection = false
                 handleManualContinuousCode(code)
             }
         }
@@ -217,21 +244,48 @@ struct QRCodeSignView: View {
                 .multilineTextAlignment(.center)
             QRScannerView(
                 isContinuous: true,
-                onCode: handleScannedCode,
+                controller: scannerController,
+                onCode: { code in
+                    guard !isInputBusy else { return }
+                    handleScannedCode(code)
+                },
                 onFailure: { message in errorMessage = message }
             )
             .frame(height: 260)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            QRScannerControlsBar(controls: scannerController)
             Text(continuousAccountPreview)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("无法使用相机？手动输入二维码") {
-                showManualInput = true
+            if isRecognizingImage {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("正在识别图片中的二维码")
+                        .font(.caption)
+                }
             }
-            .font(.caption.weight(.semibold))
+            HStack(spacing: 10) {
+                Button("相册识别") {
+                    photoError = nil
+                    showPhotoPicker = true
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isRecognizingImage || showCodeSelection)
+                Button("手动输入二维码") {
+                    showManualInput = true
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isRecognizingImage || showCodeSelection)
+            }
             if let errorMessage {
                 Text(errorMessage)
+                    .font(.caption)
+                    .foregroundStyle(Color.appDanger)
+                    .multilineTextAlignment(.center)
+            }
+            if let photoError {
+                Text(photoError)
                     .font(.caption)
                     .foregroundStyle(Color.appDanger)
                     .multilineTextAlignment(.center)
@@ -242,8 +296,8 @@ struct QRCodeSignView: View {
             }
             .buttonStyle(SecondaryButtonStyle())
         }
-        .padding(18)
-        .card()
+        .padding(12)
+        .card(padding: 12)
     }
 
     private var continuousAccountPreview: String {
@@ -413,24 +467,51 @@ struct QRCodeSignView: View {
         VStack(spacing: 8) {
             QRScannerView(
                 isContinuous: true,
-                onCode: handleLiveCode,
+                controller: scannerController,
+                onCode: { code in
+                    guard !isInputBusy else { return }
+                    handleLiveCode(code)
+                },
                 onFailure: { message in liveError = message }
             )
             .frame(height: 240)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            QRScannerControlsBar(controls: scannerController)
 
             Text("保持取景。老师刷新二维码后，会自动使用新码继续剩余账号。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
-            Button("无法使用相机？手动输入新二维码") {
-                showManualInput = true
+            if isRecognizingImage {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("正在识别图片中的二维码")
+                        .font(.caption)
+                }
             }
-            .font(.caption.weight(.semibold))
+            HStack(spacing: 10) {
+                Button("相册识别") {
+                    photoError = nil
+                    showPhotoPicker = true
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isRecognizingImage || showCodeSelection)
+                Button("手动输入新二维码") {
+                    showManualInput = true
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isRecognizingImage || showCodeSelection)
+            }
 
             if let liveError {
                 Text(liveError)
+                    .font(.caption)
+                    .foregroundStyle(Color.appDanger)
+                    .multilineTextAlignment(.center)
+            }
+            if let photoError {
+                Text(photoError)
                     .font(.caption)
                     .foregroundStyle(Color.appDanger)
                     .multilineTextAlignment(.center)
@@ -472,6 +553,31 @@ struct QRCodeSignView: View {
         isLiveScanning = false
     }
 
+    private func recognizePickedImage(_ item: PhotosPickerItem) async {
+        showPhotoPicker = false
+        photoError = nil
+        isRecognizingImage = true
+        defer {
+            isRecognizingImage = false
+            pickerItem = nil
+        }
+        guard let data = try? await item.loadTransferable(type: Data.self) else {
+            photoError = "无法读取图片"
+            return
+        }
+        let codes = await QRImageRecognizer.recognize(data)
+        guard !codes.isEmpty else {
+            photoError = "图片里没有识别到二维码"
+            return
+        }
+        if codes.count == 1 {
+            handleManualContinuousCode(codes[0])
+            return
+        }
+        pendingCodes = codes
+        showCodeSelection = true
+    }
+
     private func handleManualContinuousCode(_ code: String) {
         if isLiveScanning {
             handleLiveCode(code)
@@ -487,6 +593,7 @@ struct QRCodeSignView: View {
             return
         }
         liveError = nil
+        photoError = nil
         payload = parsed
         qrExpired = false
         liveFeed.push(parsed)
@@ -495,6 +602,7 @@ struct QRCodeSignView: View {
     private func handleScannedCode(_ code: String) {
         guard !isPreparing, !showManualInput else { return }
         errorMessage = nil
+        photoError = nil
         if coordinator.continuation != nil {
             do {
                 let parsed = try SignHelper.parseQRCode(code)
@@ -670,6 +778,8 @@ struct QRCodeSignView: View {
         pendingForOthers = false
         isLiveScanning = false
         errorMessage = nil
+        photoError = nil
+        showCodeSelection = false
         coordinator.isScanning = true
     }
 }

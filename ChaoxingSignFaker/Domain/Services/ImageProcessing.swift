@@ -28,8 +28,12 @@ enum ImageProcessing {
     }
 
     static func decode(_ data: Data) -> UIImage? {
+        decode(data, maxDimension: maxDimension)
+    }
+
+    static func decode(_ data: Data, maxDimension: CGFloat) -> UIImage? {
         guard let image = UIImage(data: data) else { return nil }
-        return scaledDown(normalized(image))
+        return scaledDown(normalized(image), maxDimension: maxDimension)
     }
 
     static func jpegData(_ image: UIImage, quality: CGFloat) -> Data? {

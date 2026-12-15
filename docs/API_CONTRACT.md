@@ -723,7 +723,7 @@ iOS：群列表与历史消息使用 REST + 手写 protobuf 解码；实时消�
 | Baidu BD-09 / 逆地理 | 百度 SDK | MapKit + 坐标系转换 |
 | ONNX 验证码 | `captcha.ort` | 手动滑块；M6 CoreML |
 | Easemob SDK | Hyphenate | 实时消息使用官方 `HyphenateChat` 5.2.0；历史/群列表 REST + protobuf |
-| ZXing / ML Kit | CameraX | AVFoundation |
+| ZXing / ML Kit | CameraX | AVFoundation 实时扫码；相册图片识别使用 Vision |
 | 友盟 / Sentry | 统计与崩溃 | 不接入 |
 | Stackbricks 自更新 | CDN manifest | App Store / TestFlight |
 | 导出 ContentProvider | 课程数据 | 暂无，考虑 App Intents |
