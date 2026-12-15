@@ -249,6 +249,9 @@ final class ChaoxingSigner {
             if text.contains("事假") { return .personalLeave }
             if text.contains("公假") { return .officialLeave }
             if text.contains("已过期") { return .expired }
+            if text.contains("已过教师设置的截止时间") || text.contains("下次早点哦") {
+                return .expired
+            }
             if text.contains("签到成功") || text.contains("已签到") || text.contains("出勤") {
                 return .attended
             }
