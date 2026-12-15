@@ -174,7 +174,8 @@ struct QRCodeSignView: View {
         preflightLoading = true
         do {
             let signer = ChaoxingSigner(client: client, destination: destination)
-            let status = try await signer.preSign()
+            let check = try await signer.preSign()
+            let status = check.status
             var pageStatus: SignActivityStatus?
             if status == .alreadySigned {
                 if destination.isEnded {
@@ -188,6 +189,7 @@ struct QRCodeSignView: View {
                 coordinator.isScanning = true
             }
             preflightAttendance = AttendanceStatus.resolve(
+                official: check.attendance,
                 signStatus: status,
                 isEnded: destination.isEnded
             )

@@ -80,18 +80,45 @@ struct SignNotReadyView: View {
         isSignOut ? "签退" : "签到"
     }
 
+    private var officialStatus: AttendanceStatus? {
+        guard attendance != .pending, attendance != .unknown else { return nil }
+        return attendance
+    }
+
     private var statusIcon: String {
-        if attendance == .absent { return "xmark.circle.fill" }
+        if let officialStatus {
+            switch officialStatus {
+            case .absent: return "xmark.circle.fill"
+            case .expired: return "clock.badge.xmark"
+            case .late, .earlyLeave: return "clock.fill"
+            case .sickLeave, .personalLeave, .officialLeave: return "calendar.badge.exclamationmark"
+            default: break
+            }
+        }
         return status == .expired ? "clock.badge.xmark" : "checkmark.circle.fill"
     }
 
     private var statusColor: Color {
-        if attendance == .absent { return Color.appDanger }
+        if let officialStatus {
+            switch officialStatus {
+            case .absent, .expired: return Color.appDanger
+            case .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave:
+                return Color.appOrange
+            default: break
+            }
+        }
         return status == .expired ? Color.appDanger : Color.appSuccess
     }
 
     private var statusTitle: String {
-        if attendance == .absent { return "缺勤" }
+        if let officialStatus {
+            switch officialStatus {
+            case .absent, .expired, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave:
+                return officialStatus.title
+            default:
+                break
+            }
+        }
         if status == .expired {
             return isSignOut ? "签退已截止" : "签到已截止"
         }
@@ -99,10 +126,15 @@ struct SignNotReadyView: View {
     }
 
     private var message: String {
-        if attendance == .absent {
-            return isSignOut
-                ? "未检测到签退记录。如已请假，以平台教师考勤为准。"
-                : "未检测到签到记录。如已请假，以平台教师考勤为准。"
+        if let officialStatus {
+            switch officialStatus {
+            case .absent, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave:
+                return "平台考勤记录为\(officialStatus.title)。"
+            case .expired:
+                return "平台考勤记录为已过期。"
+            default:
+                break
+            }
         }
         if status == .expired {
             return onSignForOthers == nil

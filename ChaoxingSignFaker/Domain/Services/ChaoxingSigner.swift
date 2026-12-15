@@ -7,6 +7,11 @@ enum SignAttempt: Equatable {
     case faceRetry(Int)
 }
 
+struct SignPrecheck {
+    let status: SignActivityStatus
+    let attendance: AttendanceStatus?
+}
+
 enum SignHelper {
     static func makeSigner(client: ChaoxingClient, destination: SignDestination) -> ChaoxingSigner {
         ChaoxingSigner(client: client, destination: destination)
@@ -139,15 +144,15 @@ final class ChaoxingSigner {
         ])
     }
 
-    func preSign() async throws -> SignActivityStatus {
+    func preSign() async throws -> SignPrecheck {
         try await evaluatePreSign(analyze: true)
     }
 
-    func preSignForDisplay() async throws -> SignActivityStatus {
+    func preSignForDisplay() async throws -> SignPrecheck {
         try await evaluatePreSign(analyze: false)
     }
 
-    private func evaluatePreSign(analyze: Bool) async throws -> SignActivityStatus {
+    private func evaluatePreSign(analyze: Bool) async throws -> SignPrecheck {
         faceRestyleCount = 0
         let result = try await requestPreSign()
         if result.statusCode == 403 {
@@ -194,7 +199,7 @@ final class ChaoxingSigner {
         return try await client.http.send(request)
     }
 
-    private func handlePreSign(_ result: HTTPResult, analyze: Bool = true) async throws -> SignActivityStatus {
+    private func handlePreSign(_ result: HTTPResult, analyze: Bool = true) async throws -> SignPrecheck {
         try result.requireSuccess()
         let body = result.text
         if body.contains("校验失败，未查询到活动数据") {
@@ -203,9 +208,17 @@ final class ChaoxingSigner {
         if analyze, !destination.isOldSignVersion {
             try await postAnalysis()
         }
-        if checkAlreadySigned(body) { return .alreadySigned }
-        if body.contains("下次早点哦") { return .expired }
-        return .ready
+        let attendance = Self.officialAttendance(in: body)
+        if attendance == .expired {
+            return SignPrecheck(status: .expired, attendance: attendance)
+        }
+        if attendance != nil || checkAlreadySigned(body) {
+            return SignPrecheck(status: .alreadySigned, attendance: attendance)
+        }
+        if body.contains("下次早点哦") {
+            return SignPrecheck(status: .expired, attendance: nil)
+        }
+        return SignPrecheck(status: .ready, attendance: nil)
     }
 
     private func checkAlreadySigned(_ body: String) -> Bool {
@@ -223,6 +236,44 @@ final class ChaoxingSigner {
             return [1, 2, 3, 9].contains(value)
         }
         return false
+    }
+
+    private static func officialAttendance(in body: String) -> AttendanceStatus? {
+        if let text = statusContentText(body) {
+            if text.contains("缺勤") { return .absent }
+            if text.contains("迟到") { return .late }
+            if text.contains("早退") { return .earlyLeave }
+            if text.contains("病假") { return .sickLeave }
+            if text.contains("事假") { return .personalLeave }
+            if text.contains("公假") { return .officialLeave }
+            if text.contains("已过期") { return .expired }
+            if text.contains("签到成功") || text.contains("已签到") || text.contains("出勤") {
+                return .attended
+            }
+        }
+        if let value = firstCapture("var signstatus = (\\d+);", in: body),
+           let status = Int(value) {
+            switch status {
+            case 1: return .attended
+            case 5: return .absent
+            case 7: return .sickLeave
+            case 8: return .personalLeave
+            default: return nil
+            }
+        }
+        return nil
+    }
+
+    private static func statusContentText(_ body: String) -> String? {
+        guard let fragment = firstCapture(
+            #"(id\s*=\s*["']statuscontent["'][\s\S]*?</h1>)"#,
+            in: body
+        ) else { return nil }
+        let text = fragment
+            .replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     private func postAnalysis() async throws {
@@ -267,9 +318,9 @@ final class ChaoxingSigner {
     }
 
     func checkSignStatusThrowException() async throws {
-        let status = try await preSign()
-        if status == .expired { throw AppError.expired }
-        if status == .alreadySigned { throw AppError.predictedAlreadySigned }
+        let check = try await preSign()
+        if check.status == .expired { throw AppError.expired }
+        if check.status == .alreadySigned { throw AppError.predictedAlreadySigned }
         if !destination.isOldSignVersion,
            let valid = try? await CourseService.checkClassValid(client: client, classId: classId),
            valid == false {

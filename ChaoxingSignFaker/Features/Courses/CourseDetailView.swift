@@ -158,8 +158,8 @@ struct CourseDetailView: View {
                         }
                     }
                 }
-                if attendance.values.contains(.absent) {
-                    Text("缺勤按平台未签到记录判断；如已请假，以教师考勤为准。")
+                if attendance.values.contains(.unknown) {
+                    Text("部分考勤结果暂未同步。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -210,9 +210,10 @@ struct CourseDetailView: View {
                         do {
                             let destination = try ActivityService.destination(for: activity, client: client)
                             let signer = ChaoxingSigner(client: client, destination: destination)
-                            let status = try await signer.preSignForDisplay()
+                            let check = try await signer.preSignForDisplay()
                             value = AttendanceStatus.resolve(
-                                signStatus: status,
+                                official: check.attendance,
+                                signStatus: check.status,
                                 isEnded: activity.isEnded
                             )
                         } catch {
@@ -268,9 +269,21 @@ struct ActivityRow: View {
         guard let attendance else { return nil }
         switch attendance {
         case .attended:
-            return activity.isSignOut ? "已签退" : "已签到"
+            return activity.isSignOut ? "已签退" : "出勤"
         case .absent:
             return "缺勤"
+        case .expired:
+            return "已过期"
+        case .earlyLeave:
+            return "早退"
+        case .late:
+            return "迟到"
+        case .sickLeave:
+            return "病假"
+        case .personalLeave:
+            return "事假"
+        case .officialLeave:
+            return "公假"
         case .pending:
             return activity.isSignOut ? "待签退" : "待签到"
         case .unknown:
@@ -281,8 +294,9 @@ struct ActivityRow: View {
     private var attendanceColor: Color {
         switch attendance {
         case .attended: return .appSuccess
-        case .absent: return .appDanger
-        case .pending: return .appOrange
+        case .absent, .expired: return .appDanger
+        case .earlyLeave, .late, .sickLeave, .personalLeave, .officialLeave, .pending:
+            return .appOrange
         default: return .secondary
         }
     }

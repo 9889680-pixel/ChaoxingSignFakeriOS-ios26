@@ -48,7 +48,8 @@ final class SignFlowModel {
         do {
             let signer = ChaoxingSigner(client: client, destination: destination)
             self.signer = signer
-            let status = try await signer.preSign()
+            let check = try await signer.preSign()
+            let status = check.status
             let resolvedStatus: SignActivityStatus
             if status == .alreadySigned {
                 resolvedStatus = .alreadySigned
@@ -59,6 +60,7 @@ final class SignFlowModel {
             }
             self.status = resolvedStatus
             attendance = AttendanceStatus.resolve(
+                official: check.attendance,
                 signStatus: resolvedStatus,
                 isEnded: destination.isEnded
             )
