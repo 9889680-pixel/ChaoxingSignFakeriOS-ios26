@@ -29,11 +29,17 @@
 >
 > 没有 App Store 或 TestFlight 包
 
+### 自签安装
+
+完整步骤见 [自签安装教程](docs/SELF_SIGNING.md)
+
+支持 Xcode、Sideloadly、AltStore、SideStore；TrollStore 只适用于官方支持的特定 iOS 版本
+
 ### 从 Release 下载
 
 - 前往 [Releases](https://github.com/whohhnb/ChaoxingSignFakeriOS/releases)
 - 下载文件名带 `unsigned.ipa` 的安装包
-- 使用自己的证书签名，或用 AltStore / TrollStore / Sideloadly 安装
+- 使用自己的证书签名
 - 未签名 IPA 不能直接在普通设备安装
 
 ### 自己编译
