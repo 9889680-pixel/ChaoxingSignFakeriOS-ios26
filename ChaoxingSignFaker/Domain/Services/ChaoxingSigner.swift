@@ -29,6 +29,8 @@ enum SignHelper {
         }
         let startTime = data.int64("starttime") ?? data.int64("startTime")
         let endTime = data.int64("endtime") ?? data.int64("endTime")
+        let isLate = ActivityLifecycle.isLate(endTime: endTime)
+        let isEnded = ActivityLifecycle.isEnded(status: data.int("status"), endTime: endTime)
         if payload.isStatic {
             return SignDestination(
                 kind: .qrCode,
@@ -43,7 +45,9 @@ enum SignHelper {
                 chatId: nil,
                 staticQRCode: payload.code,
                 qrCode: payload,
-                courseName: nil
+                courseName: nil,
+                isLate: isLate,
+                isEnded: isEnded
             )
         }
         let kind = SignType(rawValue: String(data.intValue("otherId"))) ?? .unknown
@@ -61,7 +65,9 @@ enum SignHelper {
             chatId: nil,
             staticQRCode: nil,
             qrCode: payload,
-            courseName: nil
+            courseName: nil,
+            isLate: isLate,
+            isEnded: isEnded
         )
     }
 

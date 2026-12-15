@@ -44,7 +44,7 @@ enum Format {
     static func remaining(end: Int64?) -> String? {
         guard let end, end > 0 else { return nil }
         let interval = TimeInterval(end) / 1000 - Date().timeIntervalSince1970
-        if interval <= 0 { return "已结束" }
+        if interval <= 0 { return nil }
         if interval > 3600 {
             return "剩余 \(Int(interval / 3600)) 小时"
         }

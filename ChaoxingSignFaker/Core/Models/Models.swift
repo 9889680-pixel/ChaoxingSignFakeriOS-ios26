@@ -154,8 +154,8 @@ struct SignDestination: Codable, Hashable, Identifiable {
     var staticQRCode: String?
     var qrCode: QRCodePayload?
     var courseName: String?
-    var isLate: Bool = false
-    var isEnded: Bool = false
+    var isLate: Bool
+    var isEnded: Bool
 
     var id: String { "\(kind.rawValue)-\(activeId)-\(classId)" }
 }

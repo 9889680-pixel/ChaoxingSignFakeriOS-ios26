@@ -36,9 +36,7 @@ struct CourseDetailView: View {
             await task.value
         }
         .task {
-            if activities.isEmpty {
-                await load(force: false)
-            }
+            await load(force: true)
         }
         .task {
             while !Task.isCancelled {
@@ -182,6 +180,7 @@ struct ActivityRow: View {
     let action: () -> Void
 
     private var isEnded: Bool { activity.isEnded }
+    private var isLate: Bool { ActivityLifecycle.isLate(endTime: activity.endTime) }
 
     private var statusText: String {
         if isEnded { return "已结束" }
@@ -210,10 +209,16 @@ struct ActivityRow: View {
                     Text(Format.range(start: activity.startTime, end: activity.endTime))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if let remaining = Format.remaining(end: activity.endTime), !isEnded, activity.status == 1 {
-                        Text(remaining)
-                            .font(.caption2)
-                            .foregroundStyle(Color.appTeal)
+                    if !isEnded, activity.status == 1 {
+                        if isLate {
+                            Text("已超过截止时间")
+                                .font(.caption2)
+                                .foregroundStyle(Color.appWarning)
+                        } else if let remaining = Format.remaining(end: activity.endTime) {
+                            Text(remaining)
+                                .font(.caption2)
+                                .foregroundStyle(Color.appTeal)
+                        }
                     }
                 }
                 Spacer(minLength: 0)

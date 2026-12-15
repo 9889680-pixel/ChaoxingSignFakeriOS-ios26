@@ -25,6 +25,7 @@ struct QRCodeSignView: View {
     @State private var preflightStatus: SignActivityStatus?
     @State private var preflightLoading = false
     @State private var preflightDone = false
+    @State private var preflightFailed = false
     @State private var pendingContinuous = false
     @State private var pendingForOthers = false
     @State private var waitingForContinuousCode = false
@@ -158,8 +159,12 @@ struct QRCodeSignView: View {
         guard !preflightDone else { return }
         preflightDone = true
         guard let destination else { return }
+        preflightStatus = nil
+        preflightFailed = false
+        errorMessage = nil
         guard let client = app.client else {
             errorMessage = "登录已失效，请重新登录"
+            preflightFailed = true
             return
         }
         if destination.isEnded {
@@ -178,10 +183,41 @@ struct QRCodeSignView: View {
             } else {
                 coordinator.isScanning = true
             }
+            preflightFailed = false
         } catch {
             preflightLoading = false
+            preflightFailed = true
             errorMessage = app.message(for: error)
         }
+    }
+
+    private func retryPreflight() {
+        preflightStatus = nil
+        preflightFailed = false
+        preflightLoading = true
+        errorMessage = nil
+        preflightDone = false
+        Task { await runPreflight() }
+    }
+
+    private var preflightFailureCard: some View {
+        VStack(spacing: 10) {
+            Text("检查签到状态失败")
+                .font(.footnote.weight(.semibold))
+            if let errorMessage, !errorMessage.isEmpty {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button("重试", action: retryPreflight)
+                .buttonStyle(SecondaryButtonStyle())
+                .frame(maxWidth: 180)
+            Button("返回", action: { dismiss() })
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .card()
     }
 
     @ViewBuilder
@@ -190,11 +226,19 @@ struct QRCodeSignView: View {
             if preflightLoading {
                 LoadingStateView(text: "正在检查签到状态").card()
             } else if let preflightStatus {
-                SignNotReadyView(status: preflightStatus, onBack: { dismiss() }, onSignForOthers: {
-                    self.preflightStatus = nil
-                    pendingForOthers = true
-                    coordinator.isScanning = true
-                }).card()
+                SignNotReadyView(
+                    status: preflightStatus,
+                    onBack: { dismiss() },
+                    onSignForOthers: destination?.isEnded == true ? nil : {
+                        self.preflightStatus = nil
+                        pendingForOthers = true
+                        coordinator.isScanning = true
+                    }
+                ).card()
+            } else if destination != nil && !preflightDone {
+                LoadingStateView(text: "正在检查签到状态").card()
+            } else if preflightFailed && flow == nil {
+                preflightFailureCard
             } else if isPreparing {
                 LoadingStateView(text: "正在解析签到二维码").card()
             } else if let flow, let activeDestination {
@@ -353,7 +397,7 @@ struct QRCodeSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: {
+                onSignForOthers: destination.isEnded ? nil : {
                     flow.allowSignForOthers()
                     if let destination = activeDestination {
                         beginSigningIfPossible(flow, destination: destination)

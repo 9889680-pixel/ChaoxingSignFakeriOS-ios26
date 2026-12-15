@@ -57,7 +57,7 @@ struct SignNotReadyView: View {
                 .foregroundStyle(status == .expired ? Color.appDanger : Color.appSuccess)
             Text(status == .expired ? "签到已截止" : "已经签到过了")
                 .font(.system(.headline, design: .rounded))
-            Text(status == .expired ? "下次早点哦。你仍然可以为其他代签用户尝试签到。" : "这个活动无需重复签到，可以为其他代签用户继续尝试。")
+            Text(message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -72,6 +72,13 @@ struct SignNotReadyView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(24)
+    }
+
+    private var message: String {
+        if status == .expired {
+            return onSignForOthers == nil ? "下次早点哦。" : "下次早点哦。你仍然可以为其他代签用户尝试签到。"
+        }
+        return onSignForOthers == nil ? "这个活动无需重复签到。" : "这个活动无需重复签到，可以为其他代签用户继续尝试。"
     }
 }
 

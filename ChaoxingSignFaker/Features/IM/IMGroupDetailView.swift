@@ -10,6 +10,7 @@ struct IMGroupDetailView: View {
     @State private var searchQuery = ""
     @State private var onlyActive = true
     @State private var endTimes: [Int64: Int64] = [:]
+    @State private var endedFlags: [Int64: Bool] = [:]
     @State private var resolvedStatusIDs: Set<Int64> = []
     @State private var isResolvingStatuses = false
     @State private var now = Date()
@@ -241,11 +242,12 @@ struct IMGroupDetailView: View {
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                         Pill(text: activity.activeTypeName, color: .appTeal)
-                        if let endTime = endTimes[activity.activeId] {
-                            if nowMilliseconds >= endTime {
-                                Pill(text: "已结束", color: .appDanger, filled: true)
-                            } else {
-                                Pill(text: "进行中", color: .appSuccess)
+                        if isEnded(activity) {
+                            Pill(text: "已结束", color: .appDanger, filled: true)
+                        } else if isActive(activity) {
+                            Pill(text: "进行中", color: .appSuccess)
+                            if isLate(activity) {
+                                Pill(text: "疑似迟到", color: .appWarning)
                             }
                         } else if resolvedStatusIDs.contains(activity.activeId) {
                             Pill(text: "状态未知", color: .secondary)
@@ -279,9 +281,25 @@ struct IMGroupDetailView: View {
         .disabled(openingID != nil)
     }
 
+    private func isEnded(_ activity: GroupSignActivity) -> Bool {
+        if let isEnded = endedFlags[activity.activeId] {
+            return isEnded
+        }
+        guard let endTime = endTimes[activity.activeId], endTime > 0 else { return false }
+        return nowMilliseconds >= endTime
+    }
+
     private func isActive(_ activity: GroupSignActivity) -> Bool {
+        if let isEnded = endedFlags[activity.activeId] {
+            return !isEnded
+        }
         guard let endTime = endTimes[activity.activeId], endTime > 0 else { return false }
         return nowMilliseconds < endTime
+    }
+
+    private func isLate(_ activity: GroupSignActivity) -> Bool {
+        guard let endTime = endTimes[activity.activeId], endTime > 0 else { return false }
+        return nowMilliseconds >= endTime
     }
 
     private var nowMilliseconds: Int64 {
@@ -296,6 +314,7 @@ struct IMGroupDetailView: View {
             let loaded = try await app.imActivities(groups: groups)
             activities = loaded
             endTimes = [:]
+            endedFlags = [:]
             resolvedStatusIDs = []
             await resolveStatuses()
             isLoading = false
@@ -313,6 +332,10 @@ struct IMGroupDetailView: View {
         let now = nowMilliseconds
         let pending = activities.filter { activity in
             if force {
+                if let isEnded = endedFlags[activity.activeId] {
+                    if isEnded { return false }
+                    return true
+                }
                 if let endTime = endTimes[activity.activeId], endTime > 0 {
                     return endTime > now || !resolvedStatusIDs.contains(activity.activeId)
                 }
@@ -326,27 +349,37 @@ struct IMGroupDetailView: View {
         for start in stride(from: 0, to: pending.count, by: 4) {
             let end = min(start + 4, pending.count)
             let batch = Array(pending[start..<end])
-            let results = await withTaskGroup(of: (Int64, Int64?).self) { group -> [(Int64, Int64?)] in
+            let results = await withTaskGroup(of: (Int64, IMActivityState?).self) { group -> [(Int64, IMActivityState?)] in
                 for activity in batch {
                     group.addTask {
                         (
                             activity.activeId,
-                            await IMService.endTime(activity: activity, client: client)
+                            await IMService.state(client: client, activeId: activity.activeId)
                         )
                     }
                 }
-                var values: [(Int64, Int64?)] = []
+                var values: [(Int64, IMActivityState?)] = []
                 for await value in group {
                     values.append(value)
                 }
                 return values
             }
-            for (activeId, endTime) in results {
+            for (activeId, state) in results {
                 resolvedStatusIDs.insert(activeId)
-                if let endTime, endTime > 0 {
-                    endTimes[activeId] = endTime
+                if let state {
+                    if let endTime = state.endTime, endTime > 0 {
+                        endTimes[activeId] = endTime
+                    } else {
+                        endTimes.removeValue(forKey: activeId)
+                    }
+                    if let isEnded = state.isEnded {
+                        endedFlags[activeId] = isEnded
+                    } else {
+                        endedFlags.removeValue(forKey: activeId)
+                    }
                 } else {
                     endTimes.removeValue(forKey: activeId)
+                    endedFlags.removeValue(forKey: activeId)
                 }
             }
         }
@@ -359,6 +392,7 @@ struct IMGroupDetailView: View {
         do {
             let destination = try await app.imDestination(activity: activity)
             resolvedStatusIDs.insert(activity.activeId)
+            endedFlags[activity.activeId] = destination.isEnded
             if destination.isEnded {
                 endTimes[activity.activeId] = nowMilliseconds
             } else if let endTime = destination.endTime {

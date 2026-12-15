@@ -109,7 +109,11 @@ struct GestureSignView: View {
             }
             .card()
         } else if flow.status != .ready {
-            SignNotReadyView(status: flow.status, onBack: { dismiss() }, onSignForOthers: { flow.allowSignForOthers() }).card()
+            SignNotReadyView(
+                status: flow.status,
+                onBack: { dismiss() },
+                onSignForOthers: destination.isEnded ? nil : { flow.allowSignForOthers() }
+            ).card()
         } else {
             if let signOut = flow.signOut {
                 SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })

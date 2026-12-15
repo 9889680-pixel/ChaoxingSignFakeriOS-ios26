@@ -6,6 +6,11 @@ struct IMConfig: Hashable {
     var username: String
 }
 
+struct IMActivityState: Sendable {
+    var endTime: Int64?
+    var isEnded: Bool?
+}
+
 enum IMService {
     static let userAgent = "Easemob-SDK(Android) 4.9.0.1"
     static let desKey = "SL2(M/eD"
@@ -171,22 +176,37 @@ enum IMService {
         activity: GroupSignActivity,
         client: ChaoxingClient
     ) async -> Int64? {
-        guard let info = try? await ActivityService.activeInfo(
+        guard let state = await state(
             client: client,
             activeId: activity.activeId
         ) else { return nil }
-        let endTime = (info.int64("endtime") ?? info.int64("endTime")).flatMap { $0 > 0 ? $0 : nil }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        if ActivityLifecycle.isEnded(status: info.int("status"), endTime: endTime, now: now) {
-            if let endTime {
+        if state.isEnded == true {
+            if let endTime = state.endTime {
                 return min(endTime, now)
             }
             return now
         }
-        if let endTime {
-            return endTime
+        return state.endTime
+    }
+
+    static func state(from info: JSONMap) -> IMActivityState {
+        let endTime = (info.int64("endtime") ?? info.int64("endTime")).flatMap { $0 > 0 ? $0 : nil }
+        let isEnded = info.int("status").map {
+            ActivityLifecycle.isEnded(status: $0, endTime: endTime)
         }
-        return nil
+        return IMActivityState(endTime: endTime, isEnded: isEnded)
+    }
+
+    static func state(
+        client: ChaoxingClient,
+        activeId: Int64
+    ) async -> IMActivityState? {
+        guard let info = try? await ActivityService.activeInfo(
+            client: client,
+            activeId: activeId
+        ) else { return nil }
+        return state(from: info)
     }
 
     static func destination(
@@ -206,8 +226,10 @@ enum IMService {
             throw AppError.unsupported("未知群聊签到类型：\(activity.activeTypeName)")
         }
         let startTime = info?.int64("starttime") ?? info?.int64("startTime")
-        let endTime = info?.int64("endtime") ?? info?.int64("endTime")
-        let isEnded = ActivityLifecycle.isEnded(status: info?.int("status"), endTime: endTime)
+        let activityState = info.map { state(from: $0) }
+        let endTime = activityState?.endTime
+        let isEnded = activityState?.isEnded
+            ?? ActivityLifecycle.isEnded(status: nil, endTime: endTime)
         let isLate = ActivityLifecycle.isLate(endTime: endTime)
         return SignDestination(
             kind: kind,
