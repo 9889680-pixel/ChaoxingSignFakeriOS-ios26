@@ -258,7 +258,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
 
-            Text("iOS 版本为独立 SwiftUI 重写实现。原 Android 版使用 AGPL-3.0 许可证；本实现同样遵循该许可证。应用不含统计 SDK，不会上传账号信息。")
+            Text("iOS 版本为独立 SwiftUI 重写实现。原 Android 版使用 AGPL-3.0 许可证；本实现同样遵循该许可证。应用不接入业务统计 SDK；IM 使用环信官方 SDK。")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineSpacing(2)

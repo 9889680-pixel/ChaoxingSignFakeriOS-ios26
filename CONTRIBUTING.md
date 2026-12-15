@@ -4,7 +4,8 @@
 
 - macOS + Xcode 16.4+
 - iOS 17.0+ 模拟器
-- 不需要 CocoaPods / SPM 依赖
+- 使用 Swift Package Manager 解析官方 `HyphenateChat` 5.2.0，不需要 CocoaPods
+- 首次构建需要联网解析 SPM 依赖
 
 ## 构建
 

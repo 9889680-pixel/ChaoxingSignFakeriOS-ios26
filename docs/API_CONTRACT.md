@@ -679,7 +679,7 @@ iOS：`OtherUserService.save`。深链支持 `cxsignfaker://import?...`。
 
 ## 11. 群聊 / IM（已实现）
 
-Android 使用 Easemob REST（`ChaoxingIMHelper.kt`）：
+Android 群列表与历史消息使用 Easemob REST（`ChaoxingIMHelper.kt`），实时消息监听使用 Hyphenate SDK（`ChaoxingIMListener.kt`）：
 
 - 取 token：`POST https://a1-vip6.easemob.com/cx-dev/cxstudy/token`
   - `grant_type=password`
@@ -692,7 +692,7 @@ Android 使用 Easemob REST（`ChaoxingIMHelper.kt`）：
 - 只处理 `attachmentType == 15`、`att_chat_course`、`atype ∈ {2,74}`。
 - 签到类型由 `atypeName` 中文映射；未知类型回退到 `getPPTActiveInfo`。
 
-iOS：纯 REST + 手写 protobuf 解码，不引入 Easemob SDK。实现位于 `Domain/Services/IMService.swift`、`Core/IM/EasemobProto.swift`。
+iOS：群列表与历史消息使用 REST + 手写 protobuf 解码；实时消息监听使用环信官方 `HyphenateChat` 5.2.0 SDK，通过 SPM 集成。群列表支持按课程分段、搜索和同一课程下同名群合并；历史活动支持搜索、状态解析以及进行中/全部历史筛选。实现位于 `Domain/Services/IMService.swift`、`Domain/Services/IMRealtimeService.swift`、`Core/IM/EasemobProto.swift`。
 
 ---
 
@@ -722,7 +722,7 @@ iOS：纯 REST + 手写 protobuf 解码，不引入 Easemob SDK。实现位于 `
 | OAID | UMeng | 无，随机设备码 |
 | Baidu BD-09 / 逆地理 | 百度 SDK | MapKit + 坐标系转换 |
 | ONNX 验证码 | `captcha.ort` | 手动滑块；M6 CoreML |
-| Easemob SDK | Hyphenate | REST + protobuf；M6 |
+| Easemob SDK | Hyphenate | 实时消息使用官方 `HyphenateChat` 5.2.0；历史/群列表 REST + protobuf |
 | ZXing / ML Kit | CameraX | AVFoundation |
 | 友盟 / Sentry | 统计与崩溃 | 不接入 |
 | Stackbricks 自更新 | CDN manifest | App Store / TestFlight |

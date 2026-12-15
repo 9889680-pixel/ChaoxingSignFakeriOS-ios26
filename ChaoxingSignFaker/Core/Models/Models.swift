@@ -92,6 +92,37 @@ struct QRCodePayload: Codable, Hashable {
     var isStatic: Bool { enc?.isEmpty != false }
 }
 
+struct Timetable: Codable, Hashable {
+    var firstWeekDate: Int64
+    var lessons: [TimetableLesson]
+    var fetchedAt: Int64
+}
+
+struct TimetableLesson: Codable, Hashable, Identifiable {
+    var courseId: Int64
+    var classId: Int
+    var courseName: String
+    var teacherName: String
+    var location: String
+    var dayOfWeek: Int
+    var startMinuteOfDay: Int
+    var endMinuteOfDay: Int
+    var weeks: String
+
+    var id: String { "\(courseId)-\(classId)-\(dayOfWeek)-\(startMinuteOfDay)" }
+}
+
+struct LessonSignReminder: Hashable, Identifiable {
+    var activeId: Int64
+    var classId: Int
+    var courseId: Int64
+    var courseName: String
+    var activityName: String
+    var startTime: Int64
+
+    var id: String { "\(activeId)-\(classId)" }
+}
+
 struct SignDestination: Codable, Hashable, Identifiable {
     var kind: SignType
     var activeId: Int64
@@ -287,6 +318,7 @@ struct GroupSignActivity: Codable, Hashable, Identifiable {
     var timestamp: Int64
     var isLegacy: Bool
     var chatId: Int64?
+    var endTime: Int64? = nil
 }
 
 enum SignActivityStatus: String, Codable {

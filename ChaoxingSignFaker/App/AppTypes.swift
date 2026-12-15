@@ -23,7 +23,7 @@ enum Route: Hashable {
     case favoriteLocations
     case faceGallery(String)
     case imGroups
-    case imGroup(GroupInfo)
+    case imGroup([GroupInfo])
 }
 
 struct ToastMessage: Identifiable, Equatable {

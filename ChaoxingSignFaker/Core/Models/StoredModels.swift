@@ -268,11 +268,12 @@ struct StoredData: Codable {
     var analysis: AnalysisCounters = AnalysisCounters()
     var classSelectedLocations: [String: StoredLocation] = [:]
     var analysisUUID: String = ""
+    var timetable: Timetable?
 
     enum CodingKeys: String, CodingKey {
         case version, agreeTerms, loginSession, otherUsers, preferences, installation
         case favoriteLocations, lastSignedLocation, faceConfigures, analysis
-        case classSelectedLocations, analysisUUID
+        case classSelectedLocations, analysisUUID, timetable
     }
 
     init() {}
@@ -291,6 +292,7 @@ struct StoredData: Codable {
         analysis = try container.decodeIfPresent(AnalysisCounters.self, forKey: .analysis) ?? AnalysisCounters()
         classSelectedLocations = try container.decodeIfPresent([String: StoredLocation].self, forKey: .classSelectedLocations) ?? [:]
         analysisUUID = try container.decodeIfPresent(String.self, forKey: .analysisUUID) ?? ""
+        timetable = try container.decodeIfPresent(Timetable.self, forKey: .timetable)
     }
 
     static func empty() -> StoredData { StoredData() }

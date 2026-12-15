@@ -18,6 +18,12 @@ struct CourseListView: View {
                         cloneBanner
                     }
                     quickActions
+                    if !app.imReminders.isEmpty {
+                        IMReminderCard()
+                    }
+                    if !app.lessonReminders.isEmpty {
+                        LessonReminderCard()
+                    }
                     imEntry
                     coursesSection
                         .id("coursesSection")
@@ -34,10 +40,33 @@ struct CourseListView: View {
             .navigationBarTitleDisplayMode(.large)
             .refreshable {
                 await app.refreshCourses()
+                await app.refreshTimetableIfNeeded(force: true)
             }
             .task {
+                app.startIMRealtimeIfNeeded()
                 if app.courses.isEmpty, !app.isLoadingCourses {
                     await app.loadCourses()
+                }
+                await app.pollLessonSignReminders()
+            }
+            .task {
+                while !Task.isCancelled {
+                    do {
+                        try await Task.sleep(for: .seconds(60))
+                    } catch {
+                        break
+                    }
+                    await app.loadCourses(silent: true)
+                }
+            }
+            .task {
+                while !Task.isCancelled {
+                    app.pruneExpiredIMReminders()
+                    do {
+                        try await Task.sleep(for: .seconds(5))
+                    } catch {
+                        break
+                    }
                 }
             }
             .onChange(of: app.route.count) { _, _ in
@@ -271,7 +300,7 @@ struct CourseListView: View {
                     Text("群聊签到")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text("从学习通群聊消息里找签到")
+                    Text("按课程查找群聊里的签到")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

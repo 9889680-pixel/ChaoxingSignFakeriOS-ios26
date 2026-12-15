@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var app = app
@@ -25,6 +26,11 @@ struct RootView: View {
         .task {
             if app.phase == .loading {
                 await app.bootstrap()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await app.refreshOnForeground() }
             }
         }
         .overlay(alignment: .top) {

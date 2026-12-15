@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		CEA225B8C7C131A3980D007E /* HyphenateChat in Frameworks */ = {isa = PBXBuildFile; productRef = C525D48C2D2A2AA78877B881 /* HyphenateChat */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		C00000000000000000000004 /* ChaoxingSignFaker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChaoxingSignFaker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -13,6 +17,8 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		C0000000000000000000000F /* ChaoxingSignFaker */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = ChaoxingSignFaker;
 			sourceTree = "<group>";
 		};
@@ -23,6 +29,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CEA225B8C7C131A3980D007E /* HyphenateChat in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +72,7 @@
 			);
 			name = ChaoxingSignFaker;
 			packageProductDependencies = (
+				C525D48C2D2A2AA78877B881 /* HyphenateChat */,
 			);
 			productName = ChaoxingSignFaker;
 			productReference = C00000000000000000000004 /* ChaoxingSignFaker.app */;
@@ -95,6 +103,9 @@
 			);
 			mainGroup = C00000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				30612B12753BB91B5E0026AF /* XCRemoteSwiftPackageReference "HyphenateChat_iOS" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C00000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -315,6 +326,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		30612B12753BB91B5E0026AF /* XCRemoteSwiftPackageReference "HyphenateChat_iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/easemob/HyphenateChat_iOS";
+			requirement = {
+				kind = exactVersion;
+				version = 5.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C525D48C2D2A2AA78877B881 /* HyphenateChat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 30612B12753BB91B5E0026AF /* XCRemoteSwiftPackageReference "HyphenateChat_iOS" */;
+			productName = HyphenateChat;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C00000000000000000000001 /* Project object */;
 }

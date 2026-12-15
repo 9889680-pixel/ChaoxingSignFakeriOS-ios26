@@ -40,6 +40,16 @@ struct CourseDetailView: View {
                 await load(force: false)
             }
         }
+        .task {
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(20))
+                } catch {
+                    break
+                }
+                await load(force: true, silent: true)
+            }
+        }
     }
 
     private var header: some View {
@@ -150,15 +160,20 @@ struct CourseDetailView: View {
         }
     }
 
-    private func load(force: Bool) async {
-        isLoading = true
-        errorMessage = nil
-        let result = await app.activities(for: course, force: force)
+    private func load(force: Bool, silent: Bool = false) async {
+        if !silent {
+            isLoading = true
+            errorMessage = nil
+        }
+        let result = await app.activities(for: course, force: force, silent: silent)
         activities = result
-        if result.isEmpty, app.client == nil {
+        if !result.isEmpty {
+            errorMessage = nil
+        }
+        if !silent, result.isEmpty, app.client == nil {
             errorMessage = "登录已失效，请重新登录"
         }
-        isLoading = false
+        if !silent { isLoading = false }
     }
 }
 

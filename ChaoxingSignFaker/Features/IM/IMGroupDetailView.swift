@@ -1,12 +1,18 @@
 import SwiftUI
 
 struct IMGroupDetailView: View {
-    let group: GroupInfo
+    let groups: [GroupInfo]
     @Environment(AppModel.self) private var app
     @State private var activities: [GroupSignActivity] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var openingID: Int64?
+    @State private var searchQuery = ""
+    @State private var onlyActive = true
+    @State private var endTimes: [Int64: Int64] = [:]
+    @State private var resolvedStatusIDs: Set<Int64> = []
+    @State private var now = Date()
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
         ScrollView {
@@ -33,8 +39,20 @@ struct IMGroupDetailView: View {
                     )
                     .card()
                 } else {
-                    ForEach(activities) { activity in
-                        activityRow(activity)
+                    searchField
+                    filterPicker
+                    HStack {
+                        Text("\(displayedActivities.count) 个签到活动")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    if displayedActivities.isEmpty {
+                        emptyFilteredState
+                    } else {
+                        ForEach(displayedActivities) { activity in
+                            activityRow(activity)
+                        }
                     }
                 }
             }
@@ -42,8 +60,9 @@ struct IMGroupDetailView: View {
             .readableWidth()
             .padding(.vertical, 14)
         }
+        .scrollDismissesKeyboard(.immediately)
         .background(Color.appPage)
-        .navigationTitle(group.name)
+        .navigationTitle(primaryGroup?.name ?? "群聊")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -54,11 +73,38 @@ struct IMGroupDetailView: View {
                 }
                 .accessibilityLabel("刷新群消息")
             }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { isSearchFocused = false }
+            }
         }
         .refreshable { await load(force: true) }
         .task {
             if activities.isEmpty { await load() }
         }
+        .task {
+            while !Task.isCancelled {
+                now = Date()
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    break
+                }
+            }
+        }
+    }
+
+    private var primaryGroup: GroupInfo? {
+        groups.first
+    }
+
+    private var courseTitle: String {
+        let courses = groups.compactMap { group -> String? in
+            let name = group.courseName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return name.isEmpty ? nil : name
+        }
+        let unique = Array(Set(courses)).sorted()
+        return unique.isEmpty ? "学习通群聊" : unique.joined(separator: "、")
     }
 
     private var header: some View {
@@ -67,15 +113,103 @@ struct IMGroupDetailView: View {
                 .font(.system(size: 22))
                 .foregroundStyle(Color.appTeal)
             VStack(alignment: .leading, spacing: 2) {
-                Text(group.name)
+                Text(primaryGroup?.name ?? "群聊")
                     .font(.headline)
-                Text(group.courseName ?? "学习通群聊")
+                Text(courseTitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if groups.count > 1 {
+                    Text("已合并 \(groups.count) 个同名群聊")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
             Spacer()
         }
         .card(padding: 12)
+    }
+
+    private var trimmedQuery: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var displayedActivities: [GroupSignActivity] {
+        activities.filter { activity in
+            if onlyActive, isEnded(activity) { return false }
+            guard !trimmedQuery.isEmpty else { return true }
+            return activity.title.localizedCaseInsensitiveContains(trimmedQuery)
+                || activity.courseName.localizedCaseInsensitiveContains(trimmedQuery)
+                || activity.activeTypeName.localizedCaseInsensitiveContains(trimmedQuery)
+                || activity.startTimeTitle.localizedCaseInsensitiveContains(trimmedQuery)
+        }
+    }
+
+    private var emptyFilteredState: some View {
+        Group {
+            if !trimmedQuery.isEmpty {
+                EmptyStateView(
+                    icon: "magnifyingglass",
+                    title: "没有找到签到活动",
+                    message: "换个签到名称、类型或课程名试试",
+                    actionTitle: "清除搜索",
+                    action: { searchQuery = "" }
+                )
+            } else if onlyActive {
+                EmptyStateView(
+                    icon: "checkmark.circle",
+                    title: "没有进行中的签到",
+                    message: "历史签到仍可查看",
+                    actionTitle: "查看全部历史",
+                    action: { onlyActive = false }
+                )
+            } else {
+                EmptyStateView(
+                    icon: "checkmark.bubble",
+                    title: "没有签到消息",
+                    message: "群里最近没有签到活动，或消息已过期。"
+                )
+            }
+        }
+        .card()
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("搜索签到名称、类型或课程", text: $searchQuery)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($isSearchFocused)
+                .submitLabel(.search)
+                .onSubmit { isSearchFocused = false }
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color.appCard)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+        )
+    }
+
+    private var filterPicker: some View {
+        Picker("签到活动范围", selection: $onlyActive) {
+            Text("全部历史").tag(false)
+            Text("仅进行中").tag(true)
+        }
+        .pickerStyle(.segmented)
     }
 
     private func activityRow(_ activity: GroupSignActivity) -> some View {
@@ -91,6 +225,13 @@ struct IMGroupDetailView: View {
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                         Pill(text: activity.activeTypeName, color: .appTeal)
+                        if let endTime = endTimes[activity.activeId] {
+                            if nowMilliseconds >= endTime {
+                                Pill(text: "已结束", color: .appDanger, filled: true)
+                            } else {
+                                Pill(text: "进行中", color: .appSuccess)
+                            }
+                        }
                     }
                     if !activity.startTimeTitle.isEmpty {
                         Text(activity.startTimeTitle)
@@ -118,17 +259,57 @@ struct IMGroupDetailView: View {
         .disabled(openingID != nil)
     }
 
+    private func isEnded(_ activity: GroupSignActivity) -> Bool {
+        guard let endTime = endTimes[activity.activeId], endTime > 0 else { return false }
+        return nowMilliseconds >= endTime
+    }
+
+    private var nowMilliseconds: Int64 {
+        Int64(now.timeIntervalSince1970 * 1000)
+    }
+
     private func load(force: Bool = false) async {
         if !force, !activities.isEmpty { return }
         isLoading = true
         errorMessage = nil
         do {
-            activities = try await app.imActivities(group: group)
+            let loaded = try await app.imActivities(groups: groups)
+            activities = loaded
+            endTimes = [:]
+            resolvedStatusIDs = []
+            isLoading = false
+            await resolveStatuses()
         } catch AppError.cancelled {
+            isLoading = false
         } catch {
             errorMessage = app.message(for: error)
+            isLoading = false
         }
-        isLoading = false
+    }
+
+    private func resolveStatuses() async {
+        guard let client = app.client else { return }
+        let pending = activities.filter { !resolvedStatusIDs.contains($0.activeId) }
+        for start in stride(from: 0, to: pending.count, by: 4) {
+            let end = min(start + 4, pending.count)
+            let batch = Array(pending[start..<end])
+            await withTaskGroup(of: (Int64, Int64?).self) { group in
+                for activity in batch {
+                    group.addTask {
+                        (
+                            activity.activeId,
+                            await IMService.endTime(activity: activity, client: client)
+                        )
+                    }
+                }
+                for await (activeId, endTime) in group {
+                    resolvedStatusIDs.insert(activeId)
+                    if let endTime, endTime > 0 {
+                        endTimes[activeId] = endTime
+                    }
+                }
+            }
+        }
     }
 
     private func open(_ activity: GroupSignActivity) async {

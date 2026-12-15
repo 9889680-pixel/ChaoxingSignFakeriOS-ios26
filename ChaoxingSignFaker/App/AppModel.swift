@@ -11,6 +11,8 @@ final class AppModel {
     var client: ChaoxingClient?
     var courses: [ChaoxingCourse] = []
     var activitiesByCourse: [String: [SignActivity]] = [:]
+    var lessonReminders: [LessonSignReminder] = []
+    var imReminders: [GroupSignActivity] = []
     var isLoadingCourses = false
     var isLoggingIn = false
     var isImporting = false
@@ -21,6 +23,13 @@ final class AppModel {
     var selectedTab: AppTab = .sign
     var otherUserClients: [String: ChaoxingClient] = [:]
     private var imConfigCache: [String: IMConfig] = [:]
+    private var isStartingIMRealtime = false
+    private var isPollingLessonReminders = false
+    private var didReportIMRealtimeFailure = false
+    private var didReportTimetableFailure = false
+    private var isRefreshingTimetable = false
+    private var resolvingIMReminderIDs: Set<Int64> = []
+    private var lastIMReminderResolution: [Int64: Date] = [:]
     private var cloneBackup: (client: ChaoxingClient, courses: [ChaoxingCourse], route: [Route])?
     var pendingImport: OtherUserShared?
     var showImportSheet = false
@@ -87,6 +96,7 @@ final class AppModel {
             data.loginSession = session
             save()
             phase = .main
+            startIMRealtimeIfNeeded()
             await loadCourses()
             await processPendingImport()
         } catch {
@@ -123,6 +133,7 @@ final class AppModel {
             save()
             prefillPhone = phone
             phase = .main
+            startIMRealtimeIfNeeded()
             await loadCourses()
             await processPendingImport()
         } catch {
@@ -140,6 +151,16 @@ final class AppModel {
         imConfigCache.removeAll()
         courses = []
         activitiesByCourse = [:]
+        lessonReminders = []
+        imReminders = []
+        resolvingIMReminderIDs.removeAll()
+        lastIMReminderResolution.removeAll()
+        data.timetable = nil
+        IMRealtimeService.shared.onSignReminder = nil
+        IMRealtimeService.shared.onTokenRefreshNeeded = nil
+        didReportIMRealtimeFailure = false
+        didReportTimetableFailure = false
+        Task { await IMRealtimeService.shared.logout() }
         save()
         route = []
         phase = .login
@@ -150,10 +171,10 @@ final class AppModel {
         await task.value
     }
 
-    func loadCourses() async {
+    func loadCourses(silent: Bool = false) async {
         guard let client else { return }
-        isLoadingCourses = true
-        defer { isLoadingCourses = false }
+        if !silent { isLoadingCourses = true }
+        defer { if !silent { isLoadingCourses = false } }
         do {
             courses = try await CourseService.fetchCourses(client: client)
             lastRefresh = Date()
@@ -174,13 +195,17 @@ final class AppModel {
                 } catch {
                     showLoginRequired = true
                 }
-            } else {
+            } else if !silent {
                 toast = ToastMessage(text: message(for: error), isError: true)
             }
         }
     }
 
-    func activities(for course: ChaoxingCourse, force: Bool = false) async -> [SignActivity] {
+    func activities(
+        for course: ChaoxingCourse,
+        force: Bool = false,
+        silent: Bool = false
+    ) async -> [SignActivity] {
         guard let client else { return [] }
         if !force, let cached = activitiesByCourse[course.id] {
             return cached
@@ -192,7 +217,9 @@ final class AppModel {
         } catch AppError.cancelled {
             return activitiesByCourse[course.id] ?? []
         } catch {
-            toast = ToastMessage(text: message(for: error), isError: true)
+            if !silent {
+                toast = ToastMessage(text: message(for: error), isError: true)
+            }
             return []
         }
     }
@@ -467,8 +494,13 @@ final class AppModel {
             client = clone
             courses = []
             activitiesByCourse.removeAll()
+            lessonReminders = []
+            imReminders = []
+            resolvingIMReminderIDs.removeAll()
+            lastIMReminderResolution.removeAll()
             route = []
             selectedTab = .sign
+            startIMRealtimeIfNeeded()
             await loadCourses()
             toast = ToastMessage(text: "已进入 \(clone.profile?.name ?? "对方") 的克隆会话", isError: false)
         } catch {
@@ -483,7 +515,210 @@ final class AppModel {
         route = backup.route
         cloneBackup = nil
         activitiesByCourse.removeAll()
+        lessonReminders = []
+        imReminders = []
+        resolvingIMReminderIDs.removeAll()
+        lastIMReminderResolution.removeAll()
+        startIMRealtimeIfNeeded()
         toast = ToastMessage(text: "已退出克隆会话", isError: false)
+    }
+
+    func refreshOnForeground() async {
+        guard phase == .main else { return }
+        pruneExpiredIMReminders()
+        startIMRealtimeIfNeeded()
+        await loadCourses(silent: true)
+        await refreshTimetableIfNeeded()
+    }
+
+    func startIMRealtimeIfNeeded() {
+        guard let profile = client?.profile,
+              !profile.imEncryptedPassword.isEmpty,
+              !isStartingIMRealtime else { return }
+        isStartingIMRealtime = true
+        IMRealtimeService.shared.onSignReminder = { [weak self] activity in
+            Task { @MainActor in
+                self?.appendIMReminder(activity)
+            }
+        }
+        IMRealtimeService.shared.onTokenRefreshNeeded = { [weak self] in
+            guard let self, let client = self.client else { return nil }
+            self.imConfigCache.removeValue(forKey: client.phoneNumber)
+            return (try? await self.imConfig())?.accessToken
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.isStartingIMRealtime = false }
+            do {
+                let config = try await self.imConfig()
+                try await IMRealtimeService.shared.login(
+                    username: config.username,
+                    token: config.accessToken
+                )
+                self.didReportIMRealtimeFailure = false
+            } catch {
+                if !self.didReportIMRealtimeFailure {
+                    self.didReportIMRealtimeFailure = true
+                    self.toast = ToastMessage(
+                        text: "监听 IM 签到提醒失败：\(self.message(for: error))",
+                        isError: true
+                    )
+                }
+            }
+        }
+    }
+
+    func appendIMReminder(_ activity: GroupSignActivity) {
+        imReminders.removeAll { $0.activeId == activity.activeId }
+        imReminders.insert(activity, at: 0)
+        if imReminders.count > 30 {
+            imReminders.removeLast(imReminders.count - 30)
+        }
+        lastIMReminderResolution.removeValue(forKey: activity.activeId)
+        resolveIMReminderEndTime(for: activity)
+    }
+
+    func pruneExpiredIMReminders() {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let expired = imReminders.filter { activity in
+            guard let endTime = activity.endTime, endTime > 0 else { return false }
+            return now >= endTime
+        }
+        if !expired.isEmpty {
+            let ids = Set(expired.map(\.activeId))
+            imReminders.removeAll { ids.contains($0.activeId) }
+            resolvingIMReminderIDs.subtract(ids)
+            lastIMReminderResolution = lastIMReminderResolution.filter {
+                !ids.contains($0.key)
+            }
+        }
+        for activity in imReminders where activity.endTime == nil {
+            resolveIMReminderEndTime(for: activity)
+        }
+    }
+
+    private func resolveIMReminderEndTime(for activity: GroupSignActivity) {
+        guard activity.endTime == nil,
+              !resolvingIMReminderIDs.contains(activity.activeId),
+              imReminders.contains(where: { $0.activeId == activity.activeId }),
+              let client else { return }
+        if let last = lastIMReminderResolution[activity.activeId],
+           Date().timeIntervalSince(last) < 30 {
+            return
+        }
+        resolvingIMReminderIDs.insert(activity.activeId)
+        lastIMReminderResolution[activity.activeId] = Date()
+        Task { @MainActor [weak self] in
+            defer { self?.resolvingIMReminderIDs.remove(activity.activeId) }
+            let endTime = await IMService.endTime(activity: activity, client: client)
+            guard let self,
+                  let index = self.imReminders.firstIndex(where: { $0.activeId == activity.activeId }) else {
+                return
+            }
+            if let endTime, endTime > 0 {
+                self.imReminders[index].endTime = endTime
+            }
+            self.pruneExpiredIMReminders()
+        }
+    }
+
+    func openIMReminder(_ activity: GroupSignActivity) async {
+        do {
+            let destination = try await imDestination(activity: activity)
+            open(destination)
+        } catch {
+            toast = ToastMessage(text: message(for: error), isError: true)
+        }
+    }
+
+    func openLessonReminder(_ reminder: LessonSignReminder) async {
+        guard let client else { return }
+        do {
+            var destination = try await ActivityService.redirectDestination(
+                client: client,
+                activeId: reminder.activeId,
+                classId: reminder.classId,
+                courseId: reminder.courseId
+            )
+            destination.courseName = reminder.courseName
+            open(destination)
+        } catch {
+            toast = ToastMessage(text: message(for: error), isError: true)
+        }
+    }
+
+    func refreshTimetableIfNeeded(force: Bool = false) async {
+        guard let client, !isRefreshingTimetable else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if !force,
+           let timetable = data.timetable,
+           now - timetable.fetchedAt < LessonService.cacheInterval {
+            return
+        }
+        isRefreshingTimetable = true
+        defer { isRefreshingTimetable = false }
+        do {
+            data.timetable = try await LessonService.fetchTimetable(client: client)
+            didReportTimetableFailure = false
+            save()
+        } catch AppError.cancelled {
+        } catch is CancellationError {
+        } catch {
+            if !didReportTimetableFailure {
+                didReportTimetableFailure = true
+                toast = ToastMessage(
+                    text: "刷新课表失败：\(message(for: error))",
+                    isError: true
+                )
+            }
+        }
+    }
+
+    func pollLessonSignReminders() async {
+        guard let client, !isPollingLessonReminders else { return }
+        isPollingLessonReminders = true
+        defer { isPollingLessonReminders = false }
+        while !Task.isCancelled {
+            await refreshTimetableIfNeeded()
+            guard let timetable = data.timetable else {
+                lessonReminders = []
+                do {
+                    try await Task.sleep(for: .seconds(30))
+                    continue
+                } catch {
+                    break
+                }
+            }
+            guard !LessonService.currentLessons(timetable).isEmpty else {
+                lessonReminders = []
+                do {
+                    try await Task.sleep(for: .seconds(30))
+                    continue
+                } catch {
+                    break
+                }
+            }
+            let deadline = Date().addingTimeInterval(120)
+            while !Task.isCancelled {
+                let reminders = await LessonService.currentLessonSignReminders(
+                    client: client,
+                    timetable: timetable,
+                    courses: courses
+                )
+                lessonReminders = reminders
+                if !reminders.isEmpty || Date() >= deadline { break }
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    return
+                }
+            }
+            do {
+                try await Task.sleep(for: .seconds(30))
+            } catch {
+                break
+            }
+        }
     }
 
     func imConfig() async throws -> IMConfig {
@@ -499,13 +734,17 @@ final class AppModel {
         return try await IMService.groups(client: client, config: try await imConfig())
     }
 
-    func imActivities(group: GroupInfo) async throws -> [GroupSignActivity] {
+    func imActivities(groups: [GroupInfo]) async throws -> [GroupSignActivity] {
         guard let client else { throw AppError.sessionExpired }
         return try await IMService.activities(
             client: client,
             config: try await imConfig(),
-            group: group
+            groups: groups
         )
+    }
+
+    func imActivities(group: GroupInfo) async throws -> [GroupSignActivity] {
+        try await imActivities(groups: [group])
     }
 
     func imDestination(activity: GroupSignActivity) async throws -> SignDestination {

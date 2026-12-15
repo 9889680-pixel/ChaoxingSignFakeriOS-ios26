@@ -29,8 +29,8 @@ struct MainTabView: View {
                             FaceGalleryView(phoneNumber: phone)
                         case .imGroups:
                             IMGroupsView()
-                        case .imGroup(let group):
-                            IMGroupDetailView(group: group)
+                        case .imGroup(let groups):
+                            IMGroupDetailView(groups: groups)
                         }
                     }
             }

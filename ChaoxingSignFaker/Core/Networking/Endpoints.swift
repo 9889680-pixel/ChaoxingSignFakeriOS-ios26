@@ -7,6 +7,7 @@ enum Endpoints {
     static let courseName = URL(string: "https://mooc1-api.chaoxing.com/gas/clazz?fields=name&view=json")!
     static let activityList = URL(string: "https://mobilelearn.chaoxing.com/v2/apis/active/student/activelist?fid=0&showNotStartedActive=0")!
     static let activeInfo = URL(string: "https://mobilelearn.chaoxing.com/v2/apis/active/getPPTActiveInfo")!
+    static let timetable = "https://kb.chaoxing.com/pc/curriculum/getMyLessons"
 
     static let preSign = "https://data-xxt.aichaoxing.com/newsign/preSign"
     static let preSignOrigin = "https://mobilelearn.chaoxing.com/newsign/preSign"

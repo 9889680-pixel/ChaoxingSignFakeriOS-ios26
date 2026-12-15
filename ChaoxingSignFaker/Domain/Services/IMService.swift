@@ -138,6 +138,52 @@ enum IMService {
             .sorted { $0.timestamp > $1.timestamp }
     }
 
+    static func activities(
+        client: ChaoxingClient,
+        config: IMConfig,
+        groups: [GroupInfo]
+    ) async throws -> [GroupSignActivity] {
+        var merged: [GroupSignActivity] = []
+        var firstError: Error?
+        for group in groups {
+            do {
+                merged.append(
+                    contentsOf: try await activities(
+                        client: client,
+                        config: config,
+                        group: group
+                    )
+                )
+            } catch {
+                if error is CancellationError { throw error }
+                if case AppError.cancelled = error { throw error }
+                firstError = firstError ?? error
+            }
+        }
+        if merged.isEmpty, let firstError { throw firstError }
+        var seen = Set<Int64>()
+        return merged
+            .filter { seen.insert($0.activeId).inserted }
+            .sorted { $0.timestamp > $1.timestamp }
+    }
+
+    static func endTime(
+        activity: GroupSignActivity,
+        client: ChaoxingClient
+    ) async -> Int64? {
+        guard let info = try? await ActivityService.activeInfo(
+            client: client,
+            activeId: activity.activeId
+        ) else { return nil }
+        if info["status"] != nil, info.intValue("status") != 1 {
+            return Int64(Date().timeIntervalSince1970 * 1000)
+        }
+        if let endTime = info.int64("endtime") ?? info.int64("endTime"), endTime > 0 {
+            return endTime
+        }
+        return nil
+    }
+
     static func destination(
         activity: GroupSignActivity,
         client: ChaoxingClient
@@ -173,6 +219,14 @@ enum IMService {
             isLate: endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false,
             isEnded: endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false
         )
+    }
+
+    static func parseActivityAttachment(
+        _ map: JSONMap,
+        timestamp: Int64,
+        chatId: Int64?
+    ) -> GroupSignActivity? {
+        parseActivity(map, timestamp: timestamp, chatId: chatId)
     }
 
     private static func parseActivity(
