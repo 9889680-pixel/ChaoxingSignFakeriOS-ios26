@@ -229,7 +229,7 @@ struct QRCodeSignView: View {
                 SignNotReadyView(
                     status: preflightStatus,
                     onBack: { dismiss() },
-                    onSignForOthers: destination?.isEnded == true ? nil : {
+                    onSignForOthers: {
                         self.preflightStatus = nil
                         pendingForOthers = true
                         coordinator.isScanning = true
@@ -397,7 +397,7 @@ struct QRCodeSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: destination.isEnded ? nil : {
+                onSignForOthers: {
                     flow.allowSignForOthers()
                     if let destination = activeDestination {
                         beginSigningIfPossible(flow, destination: destination)

@@ -112,7 +112,7 @@ struct GestureSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: destination.isEnded ? nil : { flow.allowSignForOthers() }
+                onSignForOthers: { flow.allowSignForOthers() }
             ).card()
         } else {
             if let signOut = flow.signOut {
