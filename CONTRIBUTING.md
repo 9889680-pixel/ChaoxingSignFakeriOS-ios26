@@ -31,7 +31,7 @@ xcodebuild \
 - [ ] `xcodebuild` Debug 构建通过，无编译错误
 - [ ] 未提交 `DerivedData/`、`build/`、`xcuserdata/`、`.DS_Store`
 - [ ] 未提交真实账号、Cookie、分享链接、二维码或人脸照片
-- [ ] 协议相关改动同步更新 `docs/API_CONTRACT.md`
+- [ ] 协议相关改动已核对 Android 上游与现有实现
 - [ ] 新增文件已确认没有被 `.gitignore` 误伤（`git status`）
 
 ## 代码约定

@@ -84,7 +84,7 @@ xcodebuild \
   build
 ```
 
-协议文档在 [docs/API_CONTRACT.md](docs/API_CONTRACT.md)，提交前看 [CONTRIBUTING.md](CONTRIBUTING.md)
+提交前看 [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 许可证
 
