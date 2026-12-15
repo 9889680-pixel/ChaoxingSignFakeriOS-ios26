@@ -34,7 +34,7 @@ final class SignFlowModel {
         isFaceRequired && selectedAccounts.contains(where: { faceChoices[$0.id] == nil })
     }
 
-    func load(initialQRCode: QRCodePayload? = nil) async {
+    func load() async {
         guard let client = app.client else {
             errorMessage = "登录已失效，请重新登录"
             isLoading = false
@@ -86,6 +86,10 @@ final class SignFlowModel {
             errorMessage = app.message(for: error)
         }
         isLoading = false
+    }
+
+    func selectAllAccounts() {
+        selection = Set(accounts.map(\.id))
     }
 
     func allowSignForOthers() {

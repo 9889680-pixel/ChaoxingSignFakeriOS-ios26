@@ -55,7 +55,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
 
     private func configure() {
         #if targetEnvironment(simulator)
-        onFailure?("模拟器没有可用的摄像头，请点击右上角键盘图标手动输入二维码内容")
+        onFailure?("模拟器没有可用的摄像头")
         return
         #else
         guard let device = AVCaptureDevice.default(for: .video) else {
@@ -147,14 +147,13 @@ struct QRScannerScreen: View {
     var onFailure: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var failureMessage: String?
-    @State private var manualCode = ""
     @State private var showManual = false
-    @FocusState private var isManualCodeFocused: Bool
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             QRScannerView(onCode: { code in
+                guard !showManual else { return }
                 onCode(code)
                 dismiss()
             }, onFailure: { message in
@@ -220,41 +219,55 @@ struct QRScannerScreen: View {
             #endif
         }
         .sheet(isPresented: $showManual) {
-            NavigationStack {
-                Form {
-                    Section("二维码内容") {
-                        TextField("SIGNIN: 或 https://…", text: $manualCode, axis: .vertical)
-                            .lineLimit(3...6)
-                            .focused($isManualCodeFocused)
-                    }
-                    Section {
-                        Button("使用此内容") {
-                            let code = manualCode.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !code.isEmpty else { return }
-                            isManualCodeFocused = false
-                            showManual = false
-                            dismiss()
-                            onCode(code)
-                        }
-                    }
+            QRManualInputSheet { code in
+                showManual = false
+                dismiss()
+                onCode(code)
+            }
+        }
+    }
+}
+
+struct QRManualInputSheet: View {
+    var onCode: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var manualCode = ""
+    @FocusState private var isManualCodeFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("二维码内容") {
+                    TextField("SIGNIN: 或 https://…", text: $manualCode, axis: .vertical)
+                        .lineLimit(3...6)
+                        .focused($isManualCodeFocused)
                 }
-                .scrollDismissesKeyboard(.immediately)
-                .navigationTitle("手动输入")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") {
-                            isManualCodeFocused = false
-                            showManual = false
-                        }
-                    }
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("完成") { isManualCodeFocused = false }
+                Section {
+                    Button("使用此内容") {
+                        let code = manualCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !code.isEmpty else { return }
+                        isManualCodeFocused = false
+                        dismiss()
+                        onCode(code)
                     }
                 }
             }
-            .presentationDetents([.medium])
+            .scrollDismissesKeyboard(.immediately)
+            .navigationTitle("手动输入")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        isManualCodeFocused = false
+                        dismiss()
+                    }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { isManualCodeFocused = false }
+                }
+            }
         }
+        .presentationDetents([.medium])
     }
 }

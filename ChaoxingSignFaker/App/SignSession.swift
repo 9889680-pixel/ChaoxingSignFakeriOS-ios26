@@ -41,16 +41,42 @@ final class SignSession {
         self.storedAccounts = accounts
         self.storedInput = input
         isCancelled = false
-        Task { await run(accounts: accounts, input: input) }
+        Task { await run(accounts: accounts, indices: Array(accounts.indices), input: input) }
+    }
+
+    func resumeUnfinished() {
+        guard !isSigning,
+              let input = storedInput,
+              !storedAccounts.isEmpty else { return }
+        let targets = storedAccounts.indices.filter { index in
+            rows.indices.contains(index)
+                && rows[index].state != .success
+                && rows[index].state != .late
+        }
+        guard !targets.isEmpty else { return }
+        isSigning = true
+        isCancelled = false
+        finished = false
+        summary = nil
+        for index in targets {
+            rows[index].state = .idle
+            rows[index].message = ""
+            rows[index].error = nil
+        }
+        resolveCaptcha(nil)
+        Task { await run(accounts: storedAccounts, indices: targets, input: input) }
     }
 
     private func run(
         accounts: [AccountChoice],
+        indices: [Int],
         input: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload
     ) async {
-        var successes = 0
-        for (index, account) in accounts.enumerated() {
+        var successes = rows.filter { $0.state == .success || $0.state == .late }.count
+        for (position, index) in indices.enumerated() {
+            guard indices.contains(index), accounts.indices.contains(index), rows.indices.contains(index) else { continue }
             if isCancelled { break }
+            let account = accounts[index]
             rows[index].state = .loading
             do {
                 try await sign(
@@ -83,7 +109,7 @@ final class SignSession {
                     break
                 }
             }
-            if index < accounts.count - 1 {
+            if position < indices.count - 1 {
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
