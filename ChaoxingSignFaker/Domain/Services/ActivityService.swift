@@ -94,8 +94,7 @@ enum ActivityService {
         guard kind != .unknown else {
             throw AppError.unsupported("不支持此签到类型")
         }
-        let ended = activity.status != 1
-            || (activity.endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false)
+        let ended = activity.isEnded
         return SignDestination(
             kind: kind,
             activeId: activity.id,
@@ -126,8 +125,7 @@ enum ActivityService {
         let startTime = data.int64("starttime") ?? data.int64("startTime")
         let rawType = data.intValue("otherId")
         let status = data.intValue("status")
-        let ended = (status != 0 && status != 1)
-            || (endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false)
+        let ended = ActivityLifecycle.isEnded(status: status, endTime: endTime)
         let kind = SignType(rawValue: String(rawType)) ?? .unknown
         guard kind != .unknown else {
             throw AppError.unsupported("不支持此签到类型")

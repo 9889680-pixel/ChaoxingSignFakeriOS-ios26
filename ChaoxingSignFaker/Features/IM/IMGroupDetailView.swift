@@ -11,6 +11,7 @@ struct IMGroupDetailView: View {
     @State private var onlyActive = true
     @State private var endTimes: [Int64: Int64] = [:]
     @State private var resolvedStatusIDs: Set<Int64> = []
+    @State private var isResolvingStatuses = false
     @State private var now = Date()
     @FocusState private var isSearchFocused: Bool
 
@@ -18,8 +19,8 @@ struct IMGroupDetailView: View {
         ScrollView {
             VStack(spacing: 12) {
                 header
-                if isLoading && activities.isEmpty {
-                    LoadingStateView(text: "正在读取群消息").card()
+                if isLoading {
+                    LoadingStateView(text: "正在读取群消息并检查活动状态").card()
                 } else if let errorMessage, activities.isEmpty {
                     VStack(spacing: 10) {
                         Text(errorMessage)
@@ -79,8 +80,12 @@ struct IMGroupDetailView: View {
             }
         }
         .refreshable { await load(force: true) }
-        .task {
-            if activities.isEmpty { await load() }
+        .task(id: app.route.count) {
+            if activities.isEmpty {
+                await load()
+            } else {
+                await resolveStatuses(force: true)
+            }
         }
         .task {
             while !Task.isCancelled {
@@ -90,6 +95,17 @@ struct IMGroupDetailView: View {
                 } catch {
                     break
                 }
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(30))
+                } catch {
+                    break
+                }
+                guard !isLoading, !activities.isEmpty else { continue }
+                await resolveStatuses(force: true)
             }
         }
     }
@@ -135,7 +151,7 @@ struct IMGroupDetailView: View {
 
     private var displayedActivities: [GroupSignActivity] {
         activities.filter { activity in
-            if onlyActive, isEnded(activity) { return false }
+            if onlyActive, !isActive(activity) { return false }
             guard !trimmedQuery.isEmpty else { return true }
             return activity.title.localizedCaseInsensitiveContains(trimmedQuery)
                 || activity.courseName.localizedCaseInsensitiveContains(trimmedQuery)
@@ -231,6 +247,10 @@ struct IMGroupDetailView: View {
                             } else {
                                 Pill(text: "进行中", color: .appSuccess)
                             }
+                        } else if resolvedStatusIDs.contains(activity.activeId) {
+                            Pill(text: "状态未知", color: .secondary)
+                        } else {
+                            Pill(text: "检查中", color: .secondary)
                         }
                     }
                     if !activity.startTimeTitle.isEmpty {
@@ -259,9 +279,9 @@ struct IMGroupDetailView: View {
         .disabled(openingID != nil)
     }
 
-    private func isEnded(_ activity: GroupSignActivity) -> Bool {
+    private func isActive(_ activity: GroupSignActivity) -> Bool {
         guard let endTime = endTimes[activity.activeId], endTime > 0 else { return false }
-        return nowMilliseconds >= endTime
+        return nowMilliseconds < endTime
     }
 
     private var nowMilliseconds: Int64 {
@@ -277,8 +297,8 @@ struct IMGroupDetailView: View {
             activities = loaded
             endTimes = [:]
             resolvedStatusIDs = []
-            isLoading = false
             await resolveStatuses()
+            isLoading = false
         } catch AppError.cancelled {
             isLoading = false
         } catch {
@@ -287,13 +307,26 @@ struct IMGroupDetailView: View {
         }
     }
 
-    private func resolveStatuses() async {
+    private func resolveStatuses(force: Bool = false) async {
+        guard !isResolvingStatuses else { return }
         guard let client = app.client else { return }
-        let pending = activities.filter { !resolvedStatusIDs.contains($0.activeId) }
+        let now = nowMilliseconds
+        let pending = activities.filter { activity in
+            if force {
+                if let endTime = endTimes[activity.activeId], endTime > 0 {
+                    return endTime > now || !resolvedStatusIDs.contains(activity.activeId)
+                }
+                return true
+            }
+            return !resolvedStatusIDs.contains(activity.activeId)
+        }
+        guard !pending.isEmpty else { return }
+        isResolvingStatuses = true
+        defer { isResolvingStatuses = false }
         for start in stride(from: 0, to: pending.count, by: 4) {
             let end = min(start + 4, pending.count)
             let batch = Array(pending[start..<end])
-            await withTaskGroup(of: (Int64, Int64?).self) { group in
+            let results = await withTaskGroup(of: (Int64, Int64?).self) { group -> [(Int64, Int64?)] in
                 for activity in batch {
                     group.addTask {
                         (
@@ -302,11 +335,18 @@ struct IMGroupDetailView: View {
                         )
                     }
                 }
-                for await (activeId, endTime) in group {
-                    resolvedStatusIDs.insert(activeId)
-                    if let endTime, endTime > 0 {
-                        endTimes[activeId] = endTime
-                    }
+                var values: [(Int64, Int64?)] = []
+                for await value in group {
+                    values.append(value)
+                }
+                return values
+            }
+            for (activeId, endTime) in results {
+                resolvedStatusIDs.insert(activeId)
+                if let endTime, endTime > 0 {
+                    endTimes[activeId] = endTime
+                } else {
+                    endTimes.removeValue(forKey: activeId)
                 }
             }
         }
@@ -318,6 +358,14 @@ struct IMGroupDetailView: View {
         defer { openingID = nil }
         do {
             let destination = try await app.imDestination(activity: activity)
+            resolvedStatusIDs.insert(activity.activeId)
+            if destination.isEnded {
+                endTimes[activity.activeId] = nowMilliseconds
+            } else if let endTime = destination.endTime {
+                endTimes[activity.activeId] = endTime
+            } else {
+                endTimes.removeValue(forKey: activity.activeId)
+            }
             app.open(destination)
         } catch {
             app.toast = ToastMessage(text: app.message(for: error), isError: true)

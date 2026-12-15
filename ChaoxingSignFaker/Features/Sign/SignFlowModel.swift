@@ -46,10 +46,8 @@ final class SignFlowModel {
             let signer = ChaoxingSigner(client: client, destination: destination)
             self.signer = signer
             let status = try await signer.preSign()
-            self.status = status
-            if status == .ready, destination.isEnded {
-                self.status = .expired
-            }
+            let resolvedStatus: SignActivityStatus = destination.isEnded ? .expired : status
+            self.status = resolvedStatus
             if let info = try? await signer.getSignInfo(), !info.isEmpty {
                 signInfo = info
                 isFaceRequired = info.intValue("openCheckFaceFlag") == 1
@@ -80,7 +78,7 @@ final class SignFlowModel {
                 }
             }
             accounts = app.accountChoices()
-            selection = status == .alreadySigned ? [] : [client.phoneNumber]
+            selection = resolvedStatus == .alreadySigned ? [] : [client.phoneNumber]
             session = SignSession(app: app, destination: destination)
         } catch {
             errorMessage = app.message(for: error)

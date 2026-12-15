@@ -162,15 +162,19 @@ struct QRCodeSignView: View {
             errorMessage = "登录已失效，请重新登录"
             return
         }
+        if destination.isEnded {
+            preflightStatus = .expired
+            return
+        }
         preflightLoading = true
         do {
             let signer = ChaoxingSigner(client: client, destination: destination)
             let status = try await signer.preSign()
             preflightLoading = false
-            if status == .alreadySigned {
-                coordinator.isScanning = true
-            } else if status == .expired || destination.isEnded {
+            if status == .expired || destination.isEnded {
                 preflightStatus = .expired
+            } else if status == .alreadySigned {
+                coordinator.isScanning = true
             } else {
                 coordinator.isScanning = true
             }

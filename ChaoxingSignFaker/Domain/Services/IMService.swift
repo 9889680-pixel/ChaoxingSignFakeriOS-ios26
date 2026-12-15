@@ -175,10 +175,15 @@ enum IMService {
             client: client,
             activeId: activity.activeId
         ) else { return nil }
-        if info["status"] != nil, info.intValue("status") != 1 {
-            return Int64(Date().timeIntervalSince1970 * 1000)
+        let endTime = (info.int64("endtime") ?? info.int64("endTime")).flatMap { $0 > 0 ? $0 : nil }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if ActivityLifecycle.isEnded(status: info.int("status"), endTime: endTime, now: now) {
+            if let endTime {
+                return min(endTime, now)
+            }
+            return now
         }
-        if let endTime = info.int64("endtime") ?? info.int64("endTime"), endTime > 0 {
+        if let endTime {
             return endTime
         }
         return nil
@@ -202,6 +207,7 @@ enum IMService {
         }
         let startTime = info?.int64("starttime") ?? info?.int64("startTime")
         let endTime = info?.int64("endtime") ?? info?.int64("endTime")
+        let isEnded = ActivityLifecycle.isEnded(status: info?.int("status"), endTime: endTime)
         return SignDestination(
             kind: kind,
             activeId: activity.activeId,
@@ -216,8 +222,8 @@ enum IMService {
             staticQRCode: nil,
             qrCode: nil,
             courseName: activity.courseName,
-            isLate: endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false,
-            isEnded: endTime.map { Int64(Date().timeIntervalSince1970 * 1000) > $0 } ?? false
+            isLate: isEnded,
+            isEnded: isEnded
         )
     }
 

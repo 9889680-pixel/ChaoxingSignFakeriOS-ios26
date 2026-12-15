@@ -181,13 +181,7 @@ struct ActivityRow: View {
     let activity: SignActivity
     let action: () -> Void
 
-    private var isEnded: Bool {
-        if activity.status != 0 {
-            return activity.status != 1
-        }
-        guard let endTime = activity.endTime else { return false }
-        return Int64(Date().timeIntervalSince1970 * 1000) > endTime
-    }
+    private var isEnded: Bool { activity.isEnded }
 
     private var statusText: String {
         if isEnded { return "已结束" }

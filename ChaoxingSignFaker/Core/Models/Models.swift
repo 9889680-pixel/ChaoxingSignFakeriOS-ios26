@@ -66,6 +66,14 @@ struct ChaoxingCourse: Codable, Hashable, Identifiable {
     static let placeholderImage = "https://p.ananas.chaoxing.com/star3/270_160c/669ca80d6a0c5f74835bb936a41aabca.jpg"
 }
 
+enum ActivityLifecycle {
+    static func isEnded(status: Int?, endTime: Int64?, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Bool {
+        if let status, status != 0, status != 1 { return true }
+        guard let endTime, endTime > 0 else { return false }
+        return now > endTime
+    }
+}
+
 struct SignActivity: Codable, Hashable, Identifiable {
     var startTime: Int64
     var endTime: Int64?
@@ -82,6 +90,7 @@ struct SignActivity: Codable, Hashable, Identifiable {
     var ext: String
 
     var signType: SignType { SignType(rawValue: otherId) ?? .unknown }
+    var isEnded: Bool { ActivityLifecycle.isEnded(status: status, endTime: endTime) }
 }
 
 struct QRCodePayload: Codable, Hashable {
