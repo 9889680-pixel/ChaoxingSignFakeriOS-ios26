@@ -167,19 +167,19 @@ struct QRCodeSignView: View {
             preflightFailed = true
             return
         }
-        if destination.isEnded {
-            preflightStatus = .expired
-            return
-        }
         preflightLoading = true
         do {
             let signer = ChaoxingSigner(client: client, destination: destination)
             let status = try await signer.preSign()
             preflightLoading = false
-            if status == .expired || destination.isEnded {
+            if status == .alreadySigned {
+                if destination.isEnded {
+                    preflightStatus = .alreadySigned
+                } else {
+                    coordinator.isScanning = true
+                }
+            } else if status == .expired || destination.isEnded {
                 preflightStatus = .expired
-            } else if status == .alreadySigned {
-                coordinator.isScanning = true
             } else {
                 coordinator.isScanning = true
             }

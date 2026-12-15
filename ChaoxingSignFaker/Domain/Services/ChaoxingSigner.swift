@@ -192,8 +192,8 @@ final class ChaoxingSigner {
         if !destination.isOldSignVersion {
             try await postAnalysis()
         }
-        if body.contains("下次早点哦") { return .expired }
         if checkAlreadySigned(body) { return .alreadySigned }
+        if body.contains("下次早点哦") { return .expired }
         return .ready
     }
 

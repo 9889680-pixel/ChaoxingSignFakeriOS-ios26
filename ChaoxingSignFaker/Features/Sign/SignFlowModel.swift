@@ -46,7 +46,14 @@ final class SignFlowModel {
             let signer = ChaoxingSigner(client: client, destination: destination)
             self.signer = signer
             let status = try await signer.preSign()
-            let resolvedStatus: SignActivityStatus = destination.isEnded ? .expired : status
+            let resolvedStatus: SignActivityStatus
+            if status == .alreadySigned {
+                resolvedStatus = .alreadySigned
+            } else if destination.isEnded {
+                resolvedStatus = .expired
+            } else {
+                resolvedStatus = status
+            }
             self.status = resolvedStatus
             if let info = try? await signer.getSignInfo(), !info.isEmpty {
                 signInfo = info
