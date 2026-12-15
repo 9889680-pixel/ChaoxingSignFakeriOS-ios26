@@ -9,6 +9,7 @@ final class SignFlowModel {
 
     var signer: ChaoxingSigner?
     var status: SignActivityStatus = .ready
+    var attendance: AttendanceStatus = .unknown
     var signInfo: JSONMap = [:]
     var signOut: SignOutInfo?
     var locationDetail: LocationDetailInfo?
@@ -57,6 +58,10 @@ final class SignFlowModel {
                 resolvedStatus = status
             }
             self.status = resolvedStatus
+            attendance = AttendanceStatus.resolve(
+                signStatus: resolvedStatus,
+                isEnded: destination.isEnded
+            )
             if let info = try? await signer.getSignInfo(), !info.isEmpty {
                 signInfo = info
                 isFaceRequired = info.intValue("openCheckFaceFlag") == 1

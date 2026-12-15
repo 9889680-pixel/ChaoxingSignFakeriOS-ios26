@@ -140,15 +140,23 @@ final class ChaoxingSigner {
     }
 
     func preSign() async throws -> SignActivityStatus {
+        try await evaluatePreSign(analyze: true)
+    }
+
+    func preSignForDisplay() async throws -> SignActivityStatus {
+        try await evaluatePreSign(analyze: false)
+    }
+
+    private func evaluatePreSign(analyze: Bool) async throws -> SignActivityStatus {
         faceRestyleCount = 0
         let result = try await requestPreSign()
         if result.statusCode == 403 {
             try await AuthService.relogin(client: client)
             let retried = try await requestPreSign()
             if retried.statusCode == 403 { throw AppError.sessionExpired }
-            return try await handlePreSign(retried)
+            return try await handlePreSign(retried, analyze: analyze)
         }
-        return try await handlePreSign(result)
+        return try await handlePreSign(result, analyze: analyze)
     }
 
     private func requestPreSign() async throws -> HTTPResult {
@@ -186,13 +194,13 @@ final class ChaoxingSigner {
         return try await client.http.send(request)
     }
 
-    private func handlePreSign(_ result: HTTPResult) async throws -> SignActivityStatus {
+    private func handlePreSign(_ result: HTTPResult, analyze: Bool = true) async throws -> SignActivityStatus {
         try result.requireSuccess()
         let body = result.text
         if body.contains("校验失败，未查询到活动数据") {
             throw AppError.noPermission
         }
-        if !destination.isOldSignVersion {
+        if analyze, !destination.isOldSignVersion {
             try await postAnalysis()
         }
         if checkAlreadySigned(body) { return .alreadySigned }

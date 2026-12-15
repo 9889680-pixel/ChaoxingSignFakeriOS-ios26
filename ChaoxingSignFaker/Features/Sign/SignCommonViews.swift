@@ -50,12 +50,13 @@ struct SignNotReadyView: View {
     let onBack: () -> Void
     var onSignForOthers: (() -> Void)?
     var isSignOut: Bool = false
+    var attendance: AttendanceStatus = .unknown
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: status == .expired ? "clock.badge.xmark" : "checkmark.circle.fill")
+            Image(systemName: statusIcon)
                 .font(.system(size: 40))
-                .foregroundStyle(status == .expired ? Color.appDanger : Color.appSuccess)
+                .foregroundStyle(statusColor)
             Text(statusTitle)
                 .font(.system(.headline, design: .rounded))
             Text(message)
@@ -79,7 +80,18 @@ struct SignNotReadyView: View {
         isSignOut ? "签退" : "签到"
     }
 
+    private var statusIcon: String {
+        if attendance == .absent { return "xmark.circle.fill" }
+        return status == .expired ? "clock.badge.xmark" : "checkmark.circle.fill"
+    }
+
+    private var statusColor: Color {
+        if attendance == .absent { return Color.appDanger }
+        return status == .expired ? Color.appDanger : Color.appSuccess
+    }
+
     private var statusTitle: String {
+        if attendance == .absent { return "缺勤" }
         if status == .expired {
             return isSignOut ? "签退已截止" : "签到已截止"
         }
@@ -87,6 +99,11 @@ struct SignNotReadyView: View {
     }
 
     private var message: String {
+        if attendance == .absent {
+            return isSignOut
+                ? "未检测到签退记录。如已请假，以平台教师考勤为准。"
+                : "未检测到签到记录。如已请假，以平台教师考勤为准。"
+        }
         if status == .expired {
             return onSignForOthers == nil
                 ? "下次早点哦。"

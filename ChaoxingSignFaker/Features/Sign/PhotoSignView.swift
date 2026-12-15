@@ -102,7 +102,8 @@ struct PhotoSignView: View {
                 status: flow.status,
                 onBack: { dismiss() },
                 onSignForOthers: { flow.allowSignForOthers() },
-                isSignOut: destination.isSignOut
+                isSignOut: destination.isSignOut,
+                attendance: flow.attendance
             ).card()
         } else {
             if flow.signInfo.intValue("ifphoto") != 1 {

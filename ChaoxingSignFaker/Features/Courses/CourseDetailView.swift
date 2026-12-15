@@ -6,6 +6,10 @@ struct CourseDetailView: View {
     @State private var activities: [SignActivity] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var attendance: [Int64: AttendanceStatus] = [:]
+    @State private var attendanceFetchedAt: [Int64: Date] = [:]
+    @State private var isResolvingAttendance = false
+    @State private var attendanceForcePending = false
 
     var body: some View {
         ScrollView {
@@ -117,7 +121,7 @@ struct CourseDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 SectionHeader(title: "签到活动", subtitle: activities.isEmpty ? nil : "近 \(activities.count) 个活动")
-                if isLoading {
+                if isLoading || isResolvingAttendance {
                     ProgressView().tint(.appOrange)
                 }
             }
@@ -149,10 +153,15 @@ struct CourseDetailView: View {
                     spacing: 10
                 ) {
                     ForEach(activities) { activity in
-                        ActivityRow(activity: activity) {
+                        ActivityRow(activity: activity, attendance: attendance[activity.id]) {
                             Task { await app.open(activity) }
                         }
                     }
+                }
+                if attendance.values.contains(.absent) {
+                    Text("缺勤按平台未签到记录判断；如已请假，以教师考勤为准。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -172,11 +181,72 @@ struct CourseDetailView: View {
             errorMessage = "登录已失效，请重新登录"
         }
         if !silent { isLoading = false }
+        Task { await resolveAttendance(result, force: !silent) }
+    }
+
+    private func resolveAttendance(_ list: [SignActivity], force: Bool) async {
+        guard let client = app.client, !list.isEmpty else { return }
+        guard !isResolvingAttendance else {
+            if force { attendanceForcePending = true }
+            return
+        }
+        let now = Date()
+        let pending = list.filter { activity in
+            if force { return true }
+            guard let fetchedAt = attendanceFetchedAt[activity.id] else { return true }
+            let interval: TimeInterval = activity.isEnded ? 300 : 60
+            return now.timeIntervalSince(fetchedAt) >= interval
+        }
+        guard !pending.isEmpty else { return }
+        isResolvingAttendance = true
+        attendanceForcePending = false
+        for start in stride(from: 0, to: pending.count, by: 4) {
+            let end = min(start + 4, pending.count)
+            let batch = Array(pending[start..<end])
+            let results = await withTaskGroup(of: (Int64, AttendanceStatus).self) { group -> [(Int64, AttendanceStatus)] in
+                for activity in batch {
+                    group.addTask {
+                        let value: AttendanceStatus
+                        do {
+                            let destination = try ActivityService.destination(for: activity, client: client)
+                            let signer = ChaoxingSigner(client: client, destination: destination)
+                            let status = try await signer.preSignForDisplay()
+                            value = AttendanceStatus.resolve(
+                                signStatus: status,
+                                isEnded: activity.isEnded
+                            )
+                        } catch {
+                            value = .unknown
+                        }
+                        return (activity.id, value)
+                    }
+                }
+                var values: [(Int64, AttendanceStatus)] = []
+                for await value in group {
+                    values.append(value)
+                }
+                return values
+            }
+            for (id, value) in results {
+                if value == .unknown, attendance[id] != nil {
+                    attendanceFetchedAt[id] = Date()
+                    continue
+                }
+                attendance[id] = value
+                attendanceFetchedAt[id] = Date()
+            }
+        }
+        isResolvingAttendance = false
+        if attendanceForcePending {
+            attendanceForcePending = false
+            Task { await resolveAttendance(activities, force: true) }
+        }
     }
 }
 
 struct ActivityRow: View {
     let activity: SignActivity
+    let attendance: AttendanceStatus?
     let action: () -> Void
 
     private var isEnded: Bool { activity.isEnded }
@@ -192,6 +262,29 @@ struct ActivityRow: View {
         if isEnded { return .appDanger }
         if activity.status == 1 { return .appOrange }
         return .secondary
+    }
+
+    private var attendanceText: String? {
+        guard let attendance else { return nil }
+        switch attendance {
+        case .attended:
+            return activity.isSignOut ? "已签退" : "已签到"
+        case .absent:
+            return "缺勤"
+        case .pending:
+            return activity.isSignOut ? "待签退" : "待签到"
+        case .unknown:
+            return "考勤未同步"
+        }
+    }
+
+    private var attendanceColor: Color {
+        switch attendance {
+        case .attended: return .appSuccess
+        case .absent: return .appDanger
+        case .pending: return .appOrange
+        default: return .secondary
+        }
     }
 
     var body: some View {
@@ -220,8 +313,13 @@ struct ActivityRow: View {
                         } else if let remaining = Format.remaining(end: activity.endTime) {
                             Text(remaining)
                                 .font(.caption2)
-                                .foregroundStyle(Color.appTeal)
+                            .foregroundStyle(Color.appTeal)
                         }
+                    }
+                    if let attendanceText {
+                        Text(attendanceText)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(attendanceColor)
                     }
                 }
                 Spacer(minLength: 0)

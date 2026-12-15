@@ -129,7 +129,8 @@ struct LocationSignView: View {
                 status: flow.status,
                 onBack: { dismiss() },
                 onSignForOthers: { flow.allowSignForOthers() },
-                isSignOut: destination.isSignOut
+                isSignOut: destination.isSignOut,
+                attendance: flow.attendance
             ).card()
         } else {
             mapCard(flow)

@@ -23,6 +23,7 @@ struct QRCodeSignView: View {
     @State private var liveFeed = QRPayloadFeed()
     @State private var liveError: String?
     @State private var preflightStatus: SignActivityStatus?
+    @State private var preflightAttendance: AttendanceStatus = .unknown
     @State private var preflightLoading = false
     @State private var preflightDone = false
     @State private var preflightFailed = false
@@ -161,6 +162,7 @@ struct QRCodeSignView: View {
         preflightDone = true
         guard let destination else { return }
         preflightStatus = nil
+        preflightAttendance = .unknown
         preflightFailed = false
         preflightSignOut = nil
         errorMessage = nil
@@ -185,6 +187,10 @@ struct QRCodeSignView: View {
             } else {
                 coordinator.isScanning = true
             }
+            preflightAttendance = AttendanceStatus.resolve(
+                signStatus: status,
+                isEnded: destination.isEnded
+            )
             if let pageStatus {
                 if let info = try? await signer.getSignInfo(), !info.isEmpty {
                     preflightSignOut = SignFlowModel.signOutInfo(
@@ -206,6 +212,7 @@ struct QRCodeSignView: View {
 
     private func retryPreflight() {
         preflightStatus = nil
+        preflightAttendance = .unknown
         preflightSignOut = nil
         preflightFailed = false
         preflightLoading = true
@@ -258,7 +265,8 @@ struct QRCodeSignView: View {
                             pendingForOthers = true
                             coordinator.isScanning = true
                         },
-                        isSignOut: destination?.isSignOut == true
+                        isSignOut: destination?.isSignOut == true,
+                        attendance: preflightAttendance
                     ).card()
                 }
             } else if destination != nil && !preflightDone {
@@ -432,7 +440,8 @@ struct QRCodeSignView: View {
                         beginSigningIfPossible(flow, destination: destination)
                     }
                 },
-                isSignOut: destination.isSignOut
+                isSignOut: destination.isSignOut,
+                attendance: flow.attendance
             ).card()
         } else {
             if currentAlreadySigned {

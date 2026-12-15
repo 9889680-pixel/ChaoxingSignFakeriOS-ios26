@@ -345,3 +345,16 @@ enum SignActivityStatus: String, Codable {
     case alreadySigned
     case expired
 }
+
+enum AttendanceStatus: String, Codable {
+    case attended
+    case absent
+    case pending
+    case unknown
+
+    static func resolve(signStatus: SignActivityStatus, isEnded: Bool) -> AttendanceStatus {
+        if signStatus == .alreadySigned { return .attended }
+        if signStatus == .expired || isEnded { return .absent }
+        return .pending
+    }
+}
