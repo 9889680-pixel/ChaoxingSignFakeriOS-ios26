@@ -91,6 +91,9 @@ struct PasswordSignView: View {
             destination: destination,
             subtitle: flow.signInfo.intValue("ifopenAddress") == 1 ? "需要位置信息" : nil
         )
+        if let signOut = flow.signOut {
+            SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
+        }
         if flow.isLoading {
             LoadingStateView(text: "正在签到预检").card()
         } else if let error = flow.errorMessage {
@@ -99,13 +102,10 @@ struct PasswordSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() }
+                onSignForOthers: { flow.allowSignForOthers() },
+                isSignOut: destination.isSignOut
             ).card()
         } else {
-            if let signOut = flow.signOut {
-                SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
-            }
-
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text("输入 \(passwordLength) 位签到码")

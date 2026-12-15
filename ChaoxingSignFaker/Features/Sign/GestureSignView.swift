@@ -96,6 +96,9 @@ struct GestureSignView: View {
             destination: destination,
             subtitle: "绘制老师设置的手势图案"
         )
+        if let signOut = flow.signOut {
+            SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
+        }
         if flow.isLoading {
             LoadingStateView(text: "正在签到预检").card()
         } else if let error = flow.errorMessage {
@@ -112,13 +115,10 @@ struct GestureSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() }
+                onSignForOthers: { flow.allowSignForOthers() },
+                isSignOut: destination.isSignOut
             ).card()
         } else {
-            if let signOut = flow.signOut {
-                SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
-            }
-
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("绘制手势")

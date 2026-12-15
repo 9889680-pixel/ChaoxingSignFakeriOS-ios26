@@ -49,13 +49,14 @@ struct SignNotReadyView: View {
     let status: SignActivityStatus
     let onBack: () -> Void
     var onSignForOthers: (() -> Void)?
+    var isSignOut: Bool = false
 
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: status == .expired ? "clock.badge.xmark" : "checkmark.circle.fill")
                 .font(.system(size: 40))
                 .foregroundStyle(status == .expired ? Color.appDanger : Color.appSuccess)
-            Text(status == .expired ? "签到已截止" : "已经签到过了")
+            Text(statusTitle)
                 .font(.system(.headline, design: .rounded))
             Text(message)
                 .font(.footnote)
@@ -65,7 +66,7 @@ struct SignNotReadyView: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .frame(maxWidth: 200)
             if let onSignForOthers {
-                Button("仍要为其他账号签到", action: onSignForOthers)
+                Button("仍要为其他账号\(actionName)", action: onSignForOthers)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.appTeal)
             }
@@ -74,11 +75,26 @@ struct SignNotReadyView: View {
         .padding(24)
     }
 
+    private var actionName: String {
+        isSignOut ? "签退" : "签到"
+    }
+
+    private var statusTitle: String {
+        if status == .expired {
+            return isSignOut ? "签退已截止" : "签到已截止"
+        }
+        return isSignOut ? "已经签退过了" : "已经签到过了"
+    }
+
     private var message: String {
         if status == .expired {
-            return onSignForOthers == nil ? "下次早点哦。" : "下次早点哦。你仍然可以为其他代签用户尝试签到。"
+            return onSignForOthers == nil
+                ? "下次早点哦。"
+                : "下次早点哦。你仍然可以为其他代签用户尝试\(actionName)。"
         }
-        return onSignForOthers == nil ? "这个活动无需重复签到。" : "这个活动无需重复签到，可以为其他代签用户继续尝试。"
+        return onSignForOthers == nil
+            ? "这个\(actionName)活动无需重复\(actionName)。"
+            : "这个\(actionName)活动无需重复\(actionName)，可以为其他代签用户继续尝试。"
     }
 }
 

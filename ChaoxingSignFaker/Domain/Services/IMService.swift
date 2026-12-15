@@ -231,6 +231,7 @@ enum IMService {
         let isEnded = activityState?.isEnded
             ?? ActivityLifecycle.isEnded(status: nil, endTime: endTime)
         let isLate = ActivityLifecycle.isLate(endTime: endTime)
+        let isSignOut = (info?.int64("signInId") ?? 0) > 0
         return SignDestination(
             kind: kind,
             activeId: activity.activeId,
@@ -246,7 +247,8 @@ enum IMService {
             qrCode: nil,
             courseName: activity.courseName,
             isLate: isLate,
-            isEnded: isEnded
+            isEnded: isEnded,
+            isSignOut: isSignOut
         )
     }
 

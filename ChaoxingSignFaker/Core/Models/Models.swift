@@ -99,6 +99,7 @@ struct SignActivity: Codable, Hashable, Identifiable {
 
     var signType: SignType { SignType(rawValue: otherId) ?? .unknown }
     var isEnded: Bool { ActivityLifecycle.isEnded(status: status, endTime: endTime) }
+    var isSignOut: Bool { type == 74 }
 }
 
 struct QRCodePayload: Codable, Hashable {
@@ -156,6 +157,7 @@ struct SignDestination: Codable, Hashable, Identifiable {
     var courseName: String?
     var isLate: Bool
     var isEnded: Bool
+    var isSignOut: Bool
 
     var id: String { "\(kind.rawValue)-\(activeId)-\(classId)" }
 }

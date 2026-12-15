@@ -204,6 +204,9 @@ struct ActivityRow: View {
                             .font(.system(.subheadline, design: .rounded).weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                        if activity.isSignOut {
+                            Pill(text: "签退", color: .appPurple)
+                        }
                         Pill(text: statusText, color: statusColor)
                     }
                     Text(Format.range(start: activity.startTime, end: activity.endTime))

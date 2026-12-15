@@ -21,6 +21,8 @@ final class SignFlowModel {
     var faceChoices: [String: FaceChoice] = [:]
     var location: SignLocation?
 
+    var isSignOut: Bool { destination.isSignOut }
+
     init(app: AppModel, destination: SignDestination) {
         self.app = app
         self.destination = destination
@@ -65,11 +67,8 @@ final class SignFlowModel {
                     longitude: targetLongitude,
                     range: info.intValue("locationRange")
                 )
-                let publishTime = info.int64("signOutPublishTimeStamp")
-                signOut = SignOutInfo(
-                    signInId: info.int64("signInId").flatMap { $0 > 0 ? $0 : nil },
-                    signOutId: info.int64("signOutId").flatMap { $0 > 0 ? $0 : nil },
-                    signOutPublishTime: publishTime.flatMap { ($0 == ActivityService.noSignOffEvent || $0 <= 0) ? nil : $0 },
+                signOut = Self.signOutInfo(
+                    from: info,
                     classId: destination.classId,
                     courseId: destination.courseId
                 )
@@ -133,20 +132,24 @@ final class SignFlowModel {
     }
 
 
+    static func signOutInfo(from info: JSONMap, classId: Int, courseId: Int64) -> SignOutInfo {
+        let publishTime = info.int64("signOutPublishTimeStamp")
+        return SignOutInfo(
+            signInId: info.int64("signInId").flatMap { $0 > 0 ? $0 : nil },
+            signOutId: info.int64("signOutId").flatMap { $0 > 0 ? $0 : nil },
+            signOutPublishTime: publishTime.flatMap {
+                ($0 == ActivityService.noSignOffEvent || $0 <= 0) ? nil : $0
+            },
+            classId: classId,
+            courseId: courseId
+        )
+    }
+
     func openRedirect(activeId: Int64) {
-        guard let client = app.client else { return }
-        Task {
-            do {
-                let destination = try await ActivityService.redirectDestination(
-                    client: client,
-                    activeId: activeId,
-                    classId: destination.classId,
-                    courseId: destination.courseId
-                )
-                app.open(destination)
-            } catch {
-                app.toast = ToastMessage(text: app.message(for: error), isError: true)
-            }
-        }
+        app.openRedirect(
+            activeId: activeId,
+            classId: destination.classId,
+            courseId: destination.courseId
+        )
     }
 }

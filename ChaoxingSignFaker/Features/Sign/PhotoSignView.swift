@@ -82,6 +82,9 @@ struct PhotoSignView: View {
             destination: destination,
             subtitle: flow.signInfo.intValue("ifphoto") == 1 ? "本活动要求拍照" : "可选择点击或拍照"
         )
+        if let signOut = flow.signOut {
+            SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
+        }
         if flow.isLoading {
             LoadingStateView(text: "正在签到预检").card()
         } else if let error = flow.errorMessage {
@@ -98,13 +101,10 @@ struct PhotoSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() }
+                onSignForOthers: { flow.allowSignForOthers() },
+                isSignOut: destination.isSignOut
             ).card()
         } else {
-            if let signOut = flow.signOut {
-                SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
-            }
-
             if flow.signInfo.intValue("ifphoto") != 1 {
                 Picker("签到方式", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { item in

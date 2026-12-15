@@ -109,6 +109,9 @@ struct LocationSignView: View {
             destination: destination,
             subtitle: flow.locationDetail.flatMap { $0.range > 0 ? "签到范围 \($0.range) 米" : nil }
         )
+        if let signOut = flow.signOut {
+            SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
+        }
         if flow.isLoading {
             LoadingStateView(text: "正在签到预检").card()
         } else if let error = flow.errorMessage {
@@ -125,13 +128,10 @@ struct LocationSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() }
+                onSignForOthers: { flow.allowSignForOthers() },
+                isSignOut: destination.isSignOut
             ).card()
         } else {
-            if let signOut = flow.signOut {
-                SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
-            }
-
             mapCard(flow)
 
             if let target = flow.locationDetail, !target.isAvailable {

@@ -245,6 +245,23 @@ final class AppModel {
         }
     }
 
+    func openRedirect(activeId: Int64, classId: Int, courseId: Int64) {
+        guard let client else { return }
+        Task {
+            do {
+                let destination = try await ActivityService.redirectDestination(
+                    client: client,
+                    activeId: activeId,
+                    classId: classId,
+                    courseId: courseId
+                )
+                open(destination)
+            } catch {
+                toast = ToastMessage(text: message(for: error), isError: true)
+            }
+        }
+    }
+
     func openQRScanner() {
         route.append(.qr(nil))
     }
