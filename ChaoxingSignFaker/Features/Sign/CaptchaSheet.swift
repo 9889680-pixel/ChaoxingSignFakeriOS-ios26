@@ -15,6 +15,7 @@ struct CaptchaSheet: View {
     @State private var errorMessage: String?
     @State private var didResolve = false
     @State private var isRefreshing = false
+    @State private var isImagesLoading = true
 
     init(
         prompt: CaptchaPrompt,
@@ -63,7 +64,22 @@ struct CaptchaSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay {
                         if shadeImage == nil {
-                            LoadingStateView(text: "正在获取验证码")
+                            if isImagesLoading {
+                                LoadingStateView(text: "正在获取验证码")
+                            } else {
+                                VStack(spacing: 8) {
+                                    Text(errorMessage ?? "验证码图片加载失败")
+                                        .font(.caption)
+                                        .foregroundStyle(Color.appDanger)
+                                        .multilineTextAlignment(.center)
+                                    Button("刷新验证码") {
+                                        Task { await refresh() }
+                                    }
+                                    .buttonStyle(SecondaryButtonStyle())
+                                    .frame(maxWidth: 160)
+                                }
+                                .padding()
+                            }
                         }
                     }
 
@@ -118,7 +134,7 @@ struct CaptchaSheet: View {
                         }
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .disabled(isRefreshing || isChecking)
+                    .disabled(isRefreshing || isChecking || isImagesLoading)
 
                     Text("验证码仅用于完成本次\(actionName)，不会上传到任何第三方。当前版本未内置自动识别模型，请手动完成。")
                         .font(.caption2)
@@ -152,7 +168,7 @@ struct CaptchaSheet: View {
     }
 
     private func submit(maxValue: CGFloat) {
-        guard !isChecking else { return }
+        guard !isChecking, !isImagesLoading else { return }
         isChecking = true
         errorMessage = nil
         let normalized = (position / maxValue) * 280 - 8
@@ -168,7 +184,7 @@ struct CaptchaSheet: View {
                     finish(CaptchaResolution(validate: validate, resolvedByModel: false))
                 } else {
                     errorMessage = "验证失败，请重试"
-                    await refresh()
+                    await refresh(clearError: false)
                 }
             } catch {
                 errorMessage = (error as? AppError)?.errorDescription ?? error.localizedDescription
@@ -177,9 +193,12 @@ struct CaptchaSheet: View {
         }
     }
 
-    private func refresh() async {
+    private func refresh(clearError: Bool = true) async {
         isRefreshing = true
         defer { isRefreshing = false }
+        if clearError {
+            errorMessage = nil
+        }
         do {
             data = try await CaptchaService.fetch(
                 client: prompt.client,
@@ -189,7 +208,6 @@ struct CaptchaSheet: View {
             dragStart = 0
             shadeImage = nil
             cutoutImage = nil
-            errorMessage = nil
             await loadImages()
         } catch {
             errorMessage = (error as? AppError)?.errorDescription ?? error.localizedDescription
@@ -197,11 +215,16 @@ struct CaptchaSheet: View {
     }
 
     private func loadImages() async {
+        isImagesLoading = true
+        defer { isImagesLoading = false }
         async let shade = loadImage(data.shadeImage)
         async let cutout = loadImage(data.cutoutImage)
         let result = await (shade, cutout)
         shadeImage = result.0
         cutoutImage = result.1
+        if result.0 == nil || result.1 == nil {
+            errorMessage = "验证码图片加载失败，请重试"
+        }
     }
 
     private func loadImage(_ source: String) async -> UIImage? {

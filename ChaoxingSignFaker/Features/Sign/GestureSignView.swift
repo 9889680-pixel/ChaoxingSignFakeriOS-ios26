@@ -5,6 +5,7 @@ struct GestureSignView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var flow: SignFlowModel?
     @State private var patternPath: [Int] = []
     @State private var gestureCode = ""
@@ -15,8 +16,10 @@ struct GestureSignView: View {
     @State private var showFaceSheet = false
     @State private var locationService = LocationService()
     @State private var useCurrentLocation = false
+    @State private var hasConfiguredLocation = false
     @State private var showManualInput = false
     @State private var manualCode = ""
+    @State private var pendingBypassStart = false
     @FocusState private var isManualCodeFocused: Bool
 
     private var actionName: String {
@@ -51,11 +54,16 @@ struct GestureSignView: View {
                 let model = SignFlowModel(app: app, destination: destination)
                 flow = model
                 await model.load()
-                if model.signInfo.intValue("ifopenAddress") == 1 {
-                    useCurrentLocation = true
-                    locationService.start()
-                }
+                configureLocationIfNeeded(model)
             }
+            flow?.ensureActivityRefresh()
+            if let flow, useCurrentLocation, flow.signInfo.intValue("ifopenAddress") == 1 {
+                locationService.start()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, let flow else { return }
+            Task { await flow.refreshActivityStatus() }
         }
         .onChange(of: locationService.updateToken) { _, _ in
             guard useCurrentLocation, let coordinate = locationService.currentBD09 else { return }
@@ -66,6 +74,7 @@ struct GestureSignView: View {
             )
         }
         .onDisappear {
+            flow?.stopRefreshing()
             locationService.stop()
         }
         .sheet(isPresented: $showAccountSheet) {
@@ -73,14 +82,25 @@ struct GestureSignView: View {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
                     selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
-                    actionName: actionName
+                    actionName: actionName,
+                    isEditable: flow.session?.rows.isEmpty ?? true
                 )
             }
         }
-        .sheet(isPresented: $showFaceSheet) {
+        .sheet(isPresented: $showFaceSheet, onDismiss: {
+            pendingBypassStart = false
+        }) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
+                FaceSelectionSheet(
+                    accounts: flow.selectedAccounts,
+                    actionName: actionName,
+                    initialChoices: flow.faceChoices
+                ) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
+                    if pendingBypassStart {
+                        pendingBypassStart = false
+                        start(flow)
+                    }
                 }
             }
         }
@@ -114,7 +134,12 @@ struct GestureSignView: View {
                 Text(error)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("重新加载") { Task { await flow.load() } }
+                Button("重新加载") {
+                    Task {
+                        await flow.load()
+                        configureLocationIfNeeded(flow)
+                    }
+                }
                     .buttonStyle(SecondaryButtonStyle())
                     .frame(maxWidth: 180)
             }
@@ -199,12 +224,14 @@ struct GestureSignView: View {
                 if destination.isOldSignVersion {
                     Button("绕过手势直接\(actionName)") {
                         gestureCode = ""
+                        pendingBypassStart = flow.needsFaceSelection
                         message = "已选择绕过手势"
                         isError = false
                         start(flow)
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.appTeal)
+                    .disabled(flow.session?.isSigning == true || !flow.canContinueSigning)
                 }
             }
             .card()
@@ -230,7 +257,8 @@ struct GestureSignView: View {
                 accounts: flow.accounts,
                 selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
                 showSheet: $showAccountSheet,
-                actionName: actionName
+                actionName: actionName,
+                isEditable: flow.session?.rows.isEmpty ?? true
             )
 
             FaceSummaryCard(
@@ -240,14 +268,18 @@ struct GestureSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
+            SignProgressView(
+                rows: flow.session?.rows ?? [],
+                isSigning: flow.session?.isSigning ?? false,
+                onRetry: { id in flow.session?.retry(accountID: id) }
+            )
 
             SignPrimaryAction(
                 title: primaryActionTitle(flow),
                 isEnabled: !gestureCode.isEmpty
                     && !flow.selection.isEmpty
                     && isLocationReady(flow)
-                    && flow.session?.allSucceeded != true,
+                    && flow.canContinueSigning,
                 isLoading: flow.session?.isSigning ?? false,
                 actionName: actionName
             ) {
@@ -328,8 +360,18 @@ struct GestureSignView: View {
         flow.signInfo.intValue("ifopenAddress") != 1 || !useCurrentLocation || flow.location != nil
     }
 
+    private func configureLocationIfNeeded(_ flow: SignFlowModel) {
+        guard flow.signInfo.intValue("ifopenAddress") == 1, !hasConfiguredLocation else { return }
+        hasConfiguredLocation = true
+        useCurrentLocation = true
+        locationService.start()
+    }
+
     private func primaryActionTitle(_ flow: SignFlowModel) -> String {
         if flow.session?.allSucceeded == true { return "全部账号已\(actionName)" }
+        if flow.session?.rows.isEmpty == false, flow.session?.hasResumableRows == false {
+            return "没有可继续账号"
+        }
         if flow.selection.isEmpty { return "请选择\(actionName)账号" }
         if flow.signInfo.intValue("ifopenAddress") == 1, useCurrentLocation, flow.location == nil {
             return "正在获取当前位置"

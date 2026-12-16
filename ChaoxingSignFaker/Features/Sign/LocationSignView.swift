@@ -8,6 +8,7 @@ struct LocationSignView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @State private var flow: SignFlowModel?
     @State private var camera: MapCameraPosition = .automatic
     @State private var locationService = LocationService()
@@ -43,14 +44,16 @@ struct LocationSignView: View {
                 let model = SignFlowModel(app: app, destination: destination)
                 flow = model
                 await model.load()
-                if let location = model.location {
-                    moveCamera(to: location)
-                }
             }
             locationService.start()
-            if let location = flow?.location, location.address.isEmpty {
-                await resolveAddress(for: location)
+            if let flow {
+                await applyLocationAfterLoad(flow)
+                flow.ensureActivityRefresh()
             }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, let flow else { return }
+            Task { await flow.refreshActivityStatus() }
         }
         .onChange(of: locationService.updateToken) { _, _ in
             guard let coordinate = locationService.currentBD09 else { return }
@@ -65,6 +68,7 @@ struct LocationSignView: View {
             }
         }
         .onDisappear {
+            flow?.stopRefreshing()
             locationService.stop()
             isWaitingForCurrentLocation = false
             isResolvingAddress = false
@@ -75,13 +79,18 @@ struct LocationSignView: View {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
                     selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
-                    actionName: actionName
+                    actionName: actionName,
+                    isEditable: flow.session?.rows.isEmpty ?? true
                 )
             }
         }
         .sheet(isPresented: $showFaceSheet) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
+                FaceSelectionSheet(
+                    accounts: flow.selectedAccounts,
+                    actionName: actionName,
+                    initialChoices: flow.faceChoices
+                ) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
                 }
             }
@@ -124,7 +133,13 @@ struct LocationSignView: View {
                 Text(error)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("重新加载") { Task { await flow.load() } }
+                Button("重新加载") {
+                    Task {
+                        await flow.load()
+                        locationService.start()
+                        await applyLocationAfterLoad(flow)
+                    }
+                }
                     .buttonStyle(SecondaryButtonStyle())
                     .frame(maxWidth: 180)
             }
@@ -337,7 +352,8 @@ struct LocationSignView: View {
                 accounts: flow.accounts,
                 selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
                 showSheet: $showAccountSheet,
-                actionName: actionName
+                actionName: actionName,
+                isEditable: flow.session?.rows.isEmpty ?? true
             )
 
             FaceSummaryCard(
@@ -347,14 +363,18 @@ struct LocationSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
+            SignProgressView(
+                rows: flow.session?.rows ?? [],
+                isSigning: flow.session?.isSigning ?? false,
+                onRetry: { id in flow.session?.retry(accountID: id) }
+            )
 
             SignPrimaryAction(
                 title: primaryActionTitle(flow),
                 isEnabled: flow.location != nil
                     && !flow.selection.isEmpty
                     && isLocationInRange(flow)
-                    && flow.session?.allSucceeded != true,
+                    && flow.canContinueSigning,
                 isLoading: flow.session?.isSigning ?? false,
                 actionName: actionName
             ) {
@@ -373,6 +393,9 @@ struct LocationSignView: View {
     private func primaryActionTitle(_ flow: SignFlowModel) -> String {
         if flow.session?.allSucceeded == true {
             return "全部账号已\(actionName)"
+        }
+        if flow.session?.rows.isEmpty == false, flow.session?.hasResumableRows == false {
+            return "没有可继续账号"
         }
         if flow.location == nil {
             return "请先选择\(actionName)位置"
@@ -461,6 +484,14 @@ struct LocationSignView: View {
             location.address = address
         }
         isResolvingAddress = false
+    }
+
+    private func applyLocationAfterLoad(_ flow: SignFlowModel) async {
+        guard let location = flow.location else { return }
+        moveCamera(to: location)
+        if location.address.isEmpty {
+            await resolveAddress(for: location)
+        }
     }
 }
 

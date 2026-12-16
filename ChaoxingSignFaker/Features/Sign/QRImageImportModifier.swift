@@ -9,6 +9,8 @@ struct QRImageImportModifier: ViewModifier {
     @Binding var isCodeSelectionPresented: Bool
     @Binding var errorMessage: String?
     let onCode: (String) -> Void
+    @State private var recognitionTask: Task<Void, Never>?
+    @State private var recognitionID = UUID()
 
     func body(content: Content) -> some View {
         content
@@ -19,7 +21,10 @@ struct QRImageImportModifier: ViewModifier {
             )
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
-                Task { await recognize(item) }
+                recognitionTask?.cancel()
+                let id = UUID()
+                recognitionID = id
+                recognitionTask = Task { await recognize(item, id: id) }
             }
             .sheet(isPresented: $isCodeSelectionPresented) {
                 QRCodeSelectionSheet(codes: pendingCodes) { code in
@@ -27,21 +32,30 @@ struct QRImageImportModifier: ViewModifier {
                     onCode(code)
                 }
             }
+            .onDisappear {
+                recognitionTask?.cancel()
+            }
     }
 
-    private func recognize(_ item: PhotosPickerItem) async {
+    private func recognize(_ item: PhotosPickerItem, id: UUID) async {
+        guard !Task.isCancelled, recognitionID == id else { return }
         isPickerPresented = false
         errorMessage = nil
         isRecognizing = true
         defer {
-            isRecognizing = false
-            pickerItem = nil
+            if recognitionID == id {
+                isRecognizing = false
+                pickerItem = nil
+            }
         }
         guard let data = try? await item.loadTransferable(type: Data.self) else {
+            guard !Task.isCancelled, recognitionID == id else { return }
             errorMessage = "无法读取图片"
             return
         }
+        guard !Task.isCancelled, recognitionID == id else { return }
         let codes = await QRImageRecognizer.recognize(data)
+        guard !Task.isCancelled, recognitionID == id else { return }
         guard !codes.isEmpty else {
             errorMessage = "图片里没有识别到二维码"
             return

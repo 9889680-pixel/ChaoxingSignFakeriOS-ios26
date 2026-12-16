@@ -182,6 +182,13 @@ final class AppModel {
             return
         } catch {
             if case AppError.sessionExpired = error {
+                if isCloneSession {
+                    let clonePhone = client.phoneNumber
+                    exitCloneSession()
+                    markObsolete(clonePhone)
+                    toast = ToastMessage(text: "克隆会话已过期，已退出", isError: true)
+                    return
+                }
                 do {
                     guard let stored = data.loginSession else { throw error }
                     let restored = try await AuthService.restoreClient(
@@ -348,7 +355,6 @@ final class AppModel {
     }
 
     private func ensureUniqueDeviceCode(for client: ChaoxingClient) {
-        guard !client.isCloneSession else { return }
         var used = Set<String>()
         if let session = data.loginSession,
            session.phoneNumber != client.phoneNumber,
@@ -360,7 +366,14 @@ final class AppModel {
                 used.insert(session.deviceCode)
             }
         }
-        guard client.deviceCode.isEmpty || used.contains(client.deviceCode) else { return }
+        let needsNewCode = client.deviceCode.isEmpty || used.contains(client.deviceCode)
+        if client.isCloneSession {
+            if needsNewCode {
+                client.deviceCode = DeviceInfoBuilder.randomDeviceCode()
+            }
+            return
+        }
+        guard needsNewCode else { return }
 
         let code = DeviceInfoBuilder.randomDeviceCode()
         client.deviceCode = code
@@ -537,6 +550,7 @@ final class AppModel {
             selectedTab = .sign
             startIMRealtimeIfNeeded()
             await loadCourses()
+            guard isCloneSession else { return }
             toast = ToastMessage(text: "已进入 \(clone.profile?.name ?? "对方") 的克隆会话", isError: false)
         } catch {
             toast = ToastMessage(text: message(for: error), isError: true)
@@ -832,7 +846,6 @@ final class AppModel {
     }
 
     func rememberLocation(_ location: StoredLocation, classId: Int, asLastSigned: Bool) {
-        guard !isCloneSession else { return }
         data.classSelectedLocations[String(classId)] = location
         if asLastSigned {
             data.lastSignedLocation = location
@@ -885,7 +898,6 @@ final class AppModel {
     }
 
     func save() {
-        guard !isCloneSession else { return }
         let storedInKeychain = KeychainStore.saveAll(data)
         let diskData = storedInKeychain ? KeychainStore.strippedCopy(data) : data
         Persistence.save(diskData)

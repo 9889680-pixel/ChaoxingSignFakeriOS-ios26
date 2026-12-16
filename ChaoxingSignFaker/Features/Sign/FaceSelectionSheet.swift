@@ -10,10 +10,24 @@ enum FaceChoice {
 struct FaceSelectionSheet: View {
     let accounts: [AccountChoice]
     var actionName: String = "签到"
+    var initialChoices: [String: FaceChoice] = [:]
     let onConfirm: ([String: FaceChoice]) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var choices: [String: FaceChoice] = [:]
+    @State private var choices: [String: FaceChoice]
+
+    init(
+        accounts: [AccountChoice],
+        actionName: String = "签到",
+        initialChoices: [String: FaceChoice] = [:],
+        onConfirm: @escaping ([String: FaceChoice]) -> Void
+    ) {
+        self.accounts = accounts
+        self.actionName = actionName
+        self.initialChoices = initialChoices
+        self.onConfirm = onConfirm
+        _choices = State(initialValue: initialChoices)
+    }
 
     var body: some View {
         NavigationStack {
@@ -55,7 +69,7 @@ struct FaceSelectionSheet: View {
                     Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("开始\(actionName)") {
+                    Button("完成") {
                         onConfirm(choices)
                         dismiss()
                     }

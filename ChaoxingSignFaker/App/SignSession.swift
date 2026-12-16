@@ -10,6 +10,8 @@ final class SignSession {
     var summary: String?
     var finished = false
     var qrPayloadProvider: (@MainActor (QRCodePayload?) async -> QRCodePayload?)?
+    var onAccountUnavailable: (@MainActor (String) -> Void)?
+    var onAccountObsolete: (@MainActor (String) -> Void)?
 
     private unowned let app: AppModel
     let destination: SignDestination
@@ -18,6 +20,7 @@ final class SignSession {
     private var storedAccounts: [AccountChoice] = []
     private var storedInput: (@MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload)?
     private var signingTask: Task<Void, Never>?
+    private var blockedAccountIDs: Set<String> = []
 
     init(app: AppModel, destination: SignDestination) {
         self.app = app
@@ -26,6 +29,14 @@ final class SignSession {
 
     var allSucceeded: Bool {
         !rows.isEmpty && rows.allSatisfy { $0.state == .success || $0.state == .late }
+    }
+
+    var hasResumableRows: Bool {
+        rows.contains { row in
+            row.state != .success
+                && row.state != .late
+                && !blockedAccountIDs.contains(row.id)
+        }
     }
 
     private var actionName: String {
@@ -46,6 +57,7 @@ final class SignSession {
         self.storedAccounts = accounts
         self.storedInput = input
         isCancelled = false
+        blockedAccountIDs = []
         signingTask = Task { await run(accounts: accounts, indices: Array(accounts.indices), input: input) }
     }
 
@@ -63,6 +75,7 @@ final class SignSession {
             rows.indices.contains(index)
                 && rows[index].state != .success
                 && rows[index].state != .late
+                && !blockedAccountIDs.contains(storedAccounts[index].id)
         }
         guard !targets.isEmpty else { return }
         isSigning = true
@@ -83,7 +96,6 @@ final class SignSession {
         indices: [Int],
         input: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload
     ) async {
-        var successes = rows.filter { $0.state == .success || $0.state == .late }.count
         for (position, index) in indices.enumerated() {
             guard indices.contains(index), accounts.indices.contains(index), rows.indices.contains(index) else { continue }
             if isCancelled || Task.isCancelled { break }
@@ -98,24 +110,13 @@ final class SignSession {
                 )
                 rows[index].state = destination.isLate ? .late : .success
                 rows[index].message = destination.isLate ? "疑似迟到" : ""
-                successes += 1
                 app.incrementSign(destination.kind, isOtherUser: !account.isSelf)
             } catch {
                 if error is CancellationError {
                     rows[index].state = .idle
                     break
                 }
-                let appError = error as? AppError ?? .generic(error.localizedDescription)
-                rows[index].state = .failed
-                rows[index].message = appError.message(isSignOut: destination.isSignOut)
-                rows[index].error = appError
-                if case .sessionExpired = appError, !account.isSelf {
-                    rows[index].isObsolete = true
-                    app.markObsolete(account.id)
-                }
-                if appError.shouldDeselect {
-                    rows[index].message = appError.message(isSignOut: destination.isSignOut)
-                }
+                let appError = recordFailure(error, account: account, index: index)
                 switch appError {
                 case .qrExpired, .wrongPosition, .cancelled, .face:
                     isCancelled = true
@@ -129,7 +130,7 @@ final class SignSession {
         }
         isSigning = false
         finished = true
-        summary = successes > 0 ? "已完成 \(successes) 个账号的\(actionName)" : "\(actionName)未完成"
+        summary = currentSummary
         resolveCaptcha(nil)
         signingTask = nil
     }
@@ -137,6 +138,7 @@ final class SignSession {
     func retry(accountID: String) {
         guard !isSigning,
               let input = storedInput,
+              !blockedAccountIDs.contains(accountID),
               let index = storedAccounts.firstIndex(where: { $0.id == accountID }) else { return }
         let account = storedAccounts[index]
         isSigning = true
@@ -160,20 +162,41 @@ final class SignSession {
                     rows[index].state = .idle
                     rows[index].message = ""
                     rows[index].error = nil
-                    isSigning = false
-                    signingTask = nil
-                    return
+                } else {
+                    _ = recordFailure(error, account: account, index: index)
                 }
-                let appError = error as? AppError ?? .generic(error.localizedDescription)
-                rows[index].state = .failed
-                rows[index].message = appError.message(isSignOut: destination.isSignOut)
-                rows[index].error = appError
             }
             isSigning = false
             finished = true
-            summary = rows.contains(where: { $0.state == .failed }) ? "仍有账号未完成" : "已完成全部账号"
+            summary = currentSummary
             signingTask = nil
         }
+    }
+
+    private var currentSummary: String {
+        if allSucceeded { return "已完成全部账号" }
+        let completed = rows.filter { $0.state == .success || $0.state == .late }.count
+        if completed > 0 { return "已完成 \(completed) 个账号的\(actionName)" }
+        return "\(actionName)未完成"
+    }
+
+    @discardableResult
+    private func recordFailure(_ error: Error, account: AccountChoice, index: Int) -> AppError {
+        let appError = error as? AppError ?? .generic(error.localizedDescription)
+        rows[index].state = .failed
+        rows[index].message = appError.message(isSignOut: destination.isSignOut)
+        rows[index].error = appError
+        if case .sessionExpired = appError, !account.isSelf {
+            rows[index].isObsolete = true
+            app.markObsolete(account.id)
+            blockedAccountIDs.insert(account.id)
+            onAccountObsolete?(account.id)
+        }
+        if appError.shouldDeselect {
+            blockedAccountIDs.insert(account.id)
+            onAccountUnavailable?(account.id)
+        }
+        return appError
     }
 
     private func sign(

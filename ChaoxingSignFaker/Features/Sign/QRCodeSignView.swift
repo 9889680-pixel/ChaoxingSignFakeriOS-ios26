@@ -45,6 +45,7 @@ struct QRCodeSignView: View {
     @State private var cameraRetryToken = UUID()
     @State private var preparationTask: Task<Void, Never>?
     @State private var freshScanTask: Task<Void, Never>?
+    @State private var pendingContinuousAfterFace = false
 
     private var actionName: String {
         (activeDestination ?? destination)?.actionName ?? "签到"
@@ -76,10 +77,33 @@ struct QRCodeSignView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await runPreflight()
+            flow?.ensureActivityRefresh()
+            if let flow, flow.signInfo.intValue("ifopenAddress") == 1 {
+                locationService.start()
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(30))
+                } catch {
+                    return
+                }
+                guard flow == nil,
+                      preflightDone,
+                      !preflightLoading,
+                      !coordinator.isScanning,
+                      !pendingForOthers,
+                      !pendingContinuous,
+                      !waitingForContinuousCode,
+                      !isPreparing else { continue }
+                await refreshPreflightStatus()
+            }
         }
         .onDisappear {
             preparationTask?.cancel()
             freshScanTask?.cancel()
+            flow?.stopRefreshing()
             locationService.stop()
             liveFeed.cancel()
             flow?.session?.qrPayloadProvider = nil
@@ -115,6 +139,13 @@ struct QRCodeSignView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                if let flow {
+                    Task { await flow.refreshActivityStatus() }
+                } else if preflightDone {
+                    Task { await refreshPreflightStatus() }
+                }
+            }
             guard phase == .active,
                   AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
             guard errorMessage == QRScannerNotice.cameraPermissionDenied
@@ -139,14 +170,25 @@ struct QRCodeSignView: View {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
                     selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
-                    actionName: actionName
+                    actionName: actionName,
+                    isEditable: flow.session?.rows.isEmpty ?? true
                 )
             }
         }
-        .sheet(isPresented: $showFaceSheet) {
+        .sheet(isPresented: $showFaceSheet, onDismiss: {
+            pendingContinuousAfterFace = false
+        }) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
+                FaceSelectionSheet(
+                    accounts: flow.selectedAccounts,
+                    actionName: actionName,
+                    initialChoices: flow.faceChoices
+                ) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
+                    if pendingContinuousAfterFace, let destination = activeDestination {
+                        pendingContinuousAfterFace = false
+                        startContinuous(flow, destination: destination)
+                    }
                 }
             }
         }
@@ -168,19 +210,34 @@ struct QRCodeSignView: View {
             }
         )
         .sheet(item: captchaBinding) { prompt in
-                CaptchaSheet(prompt: prompt, actionName: actionName) { resolution in
-                    flow?.session?.resolveCaptcha(resolution)
-                }
+            CaptchaSheet(prompt: prompt, actionName: actionName) { resolution in
+                flow?.session?.resolveCaptcha(resolution)
+            }
         }
         .task(id: payload?.code) {
-            guard payload?.code != nil else { return }
+            guard let code = payload?.code else { return }
             while !Task.isCancelled {
-                if let signer = flow?.signer, let payload,
-                   await signer.isQRCodeExpired(payload) == true {
-                    qrExpired = true
+                if flow?.session?.allSucceeded == true {
+                    qrExpired = false
                     return
                 }
-                try? await Task.sleep(for: .seconds(3))
+                if let current = payload,
+                   current.code == code,
+                   let signer = flow?.signer {
+                    let expired = await signer.isQRCodeExpired(current)
+                    guard !Task.isCancelled,
+                          payload?.code == code,
+                          flow?.session?.allSucceeded != true else { return }
+                    if expired == true {
+                        qrExpired = true
+                        return
+                    }
+                }
+                do {
+                    try await Task.sleep(for: .seconds(3))
+                } catch {
+                    return
+                }
             }
         }
     }
@@ -204,9 +261,9 @@ struct QRCodeSignView: View {
             let signer = ChaoxingSigner(client: client, destination: destination)
             let check = try await signer.preSign()
             let status = check.status
-            let info = try? await signer.getSignInfo()
+            let info = try await signer.getSignInfo()
             let currentEnded: Bool
-            if let info, let remoteStatus = info.int("status") {
+            if let remoteStatus = info.int("status") {
                 let endTime = info.int64("endtime") ?? info.int64("endTime")
                 currentEnded = ActivityLifecycle.isEnded(status: remoteStatus, endTime: endTime)
             } else {
@@ -228,7 +285,7 @@ struct QRCodeSignView: View {
                 isSignOut: destination.isSignOut
             )
             if let pageStatus {
-                if let info, !info.isEmpty {
+                if !info.isEmpty {
                     preflightSignOut = SignFlowModel.signOutInfo(
                         from: info,
                         classId: destination.classId,
@@ -243,6 +300,60 @@ struct QRCodeSignView: View {
             preflightLoading = false
             preflightFailed = true
             errorMessage = app.message(for: error, isSignOut: destination.isSignOut)
+        }
+    }
+
+    private func refreshPreflightStatus() async {
+        guard flow == nil,
+              let destination,
+              let client = app.client,
+              !preflightLoading,
+              !coordinator.isScanning,
+              !pendingForOthers,
+              !pendingContinuous,
+              !waitingForContinuousCode,
+              !isPreparing else { return }
+        do {
+            let wasFailed = preflightFailed
+            let signer = ChaoxingSigner(client: client, destination: destination)
+            let check = try await signer.preSignForDisplay()
+            let info = try await signer.getSignInfo()
+            let currentEnded: Bool
+            if let remoteStatus = info.int("status") {
+                let endTime = info.int64("endtime") ?? info.int64("endTime")
+                currentEnded = ActivityLifecycle.isEnded(status: remoteStatus, endTime: endTime)
+            } else {
+                currentEnded = destination.isEnded
+            }
+            preflightEnded = currentEnded
+            preflightAttendance = AttendanceStatus.resolve(
+                official: check.attendance,
+                signStatus: check.status,
+                isEnded: currentEnded,
+                isSignOut: destination.isSignOut
+            )
+            if check.status == .alreadySigned {
+                preflightStatus = .alreadySigned
+            } else if check.status == .expired || currentEnded {
+                preflightStatus = .expired
+            } else {
+                preflightStatus = nil
+            }
+            if preflightStatus != nil, !info.isEmpty {
+                preflightSignOut = SignFlowModel.signOutInfo(
+                    from: info,
+                    classId: destination.classId,
+                    courseId: destination.courseId
+                )
+            } else {
+                preflightSignOut = nil
+            }
+            preflightFailed = false
+            preflightLoading = false
+            if wasFailed {
+                errorMessage = nil
+            }
+        } catch {
         }
     }
 
@@ -532,7 +643,7 @@ struct QRCodeSignView: View {
                 Spacer()
                 Button("重新扫描") { openFreshScanner() }
                     .font(.footnote.weight(.semibold))
-                    .disabled(flow.session?.isSigning == true || isLiveScanning)
+                    .disabled(flow.session?.isSigning == true || isLiveScanning || !flow.canContinueSigning)
             }
             .card(padding: 12)
 
@@ -552,7 +663,8 @@ struct QRCodeSignView: View {
                 accounts: flow.accounts,
                 selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
                 showSheet: $showAccountSheet,
-                actionName: actionName
+                actionName: actionName,
+                isEditable: flow.session?.rows.isEmpty ?? true
             )
 
             FaceSummaryCard(
@@ -562,7 +674,11 @@ struct QRCodeSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
+            SignProgressView(
+                rows: flow.session?.rows ?? [],
+                isSigning: flow.session?.isSigning ?? false,
+                onRetry: { id in flow.session?.retry(accountID: id) }
+            )
 
             SignPrimaryAction(
                 title: primaryActionTitle(flow),
@@ -571,7 +687,7 @@ struct QRCodeSignView: View {
                     && !isLiveScanning
                     && !qrExpired
                     && (flow.signInfo.intValue("ifopenAddress") != 1 || flow.location != nil)
-                    && !(flow.session?.allSucceeded ?? false),
+                    && flow.canContinueSigning,
                 isLoading: flow.session?.isSigning ?? false,
                 actionName: actionName
             ) {
@@ -582,7 +698,7 @@ struct QRCodeSignView: View {
                 }
             }
 
-            if payload?.isStatic == false, !isLiveScanning, flow.session?.allSucceeded != true {
+            if payload?.isStatic == false, !isLiveScanning, flow.canContinueSigning {
                 Button("连续\(actionName)（保持取景）") {
                     startContinuous(flow, destination: destination)
                 }
@@ -597,7 +713,7 @@ struct QRCodeSignView: View {
                 .buttonStyle(SecondaryButtonStyle())
             }
 
-            if flow.session?.allSucceeded == true {
+            if flow.session?.rows.isEmpty == false, !flow.canContinueSigning {
                 Button("扫描新的二维码") { resetForNewQRCode() }
                     .buttonStyle(SecondaryButtonStyle())
             }
@@ -625,6 +741,9 @@ struct QRCodeSignView: View {
 
     private func primaryActionTitle(_ flow: SignFlowModel) -> String {
         if flow.session?.allSucceeded == true { return "全部账号已\(actionName)" }
+        if flow.session?.rows.isEmpty == false, flow.session?.hasResumableRows == false {
+            return "没有可继续账号"
+        }
         if flow.selection.isEmpty { return "请选择\(actionName)账号" }
         if flow.signInfo.intValue("ifopenAddress") == 1, flow.location == nil { return "正在获取当前位置" }
         if let session = flow.session, !session.rows.isEmpty { return "继续剩余账号\(actionName)" }
@@ -695,9 +814,11 @@ struct QRCodeSignView: View {
     private func startContinuous(_ flow: SignFlowModel, destination: SignDestination) {
         guard let payload, !payload.isStatic else { return }
         if flow.needsFaceSelection {
+            pendingContinuousAfterFace = true
             showFaceSheet = true
             return
         }
+        pendingContinuousAfterFace = false
         guard !flow.selection.isEmpty else {
             app.toast = ToastMessage(text: "请至少选择一个账号", isError: true)
             return
@@ -838,9 +959,6 @@ struct QRCodeSignView: View {
             preparationTask = Task { await prepare(parsed) }
         } catch {
             errorMessage = app.message(for: error, isSignOut: isSignOutContext)
-            if !waitingForContinuousCode {
-                coordinator.isScanning = true
-            }
         }
     }
 
@@ -887,7 +1005,13 @@ struct QRCodeSignView: View {
             }
             if let loadError = model.errorMessage {
                 isPreparing = false
+                flow = nil
+                activeDestination = nil
+                payload = nil
+                coordinator.holder = nil
+                qrExpired = false
                 errorMessage = loadError
+                pendingForOthers = shouldContinueForOthers
                 restoreContinuousWaiting(shouldContinue)
                 return
             }

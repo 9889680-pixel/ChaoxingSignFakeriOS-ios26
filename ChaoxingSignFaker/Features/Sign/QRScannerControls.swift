@@ -46,6 +46,10 @@ final class QRScannerController {
         camera?.applyTorch(isTorchOn)
     }
 
+    func cameraDidDisappear() {
+        isTorchOn = false
+    }
+
     func focus(at point: CGPoint) {
         camera?.focus(at: point)
     }

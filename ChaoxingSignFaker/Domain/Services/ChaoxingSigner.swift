@@ -234,14 +234,12 @@ final class ChaoxingSigner {
         ) {
             return [1, 2, 3, 9].contains(Int(status) ?? -1)
         }
-        if body.range(of: #"id\s*=\s*["']statuscontent["']"#, options: .regularExpression) != nil {
-            return true
-        }
         return false
     }
 
     private static func officialAttendance(in body: String) -> AttendanceStatus? {
         if let text = statusContentText(body) {
+            if text.contains("未签到") || text.contains("未签退") { return .unsigned }
             if text.contains("缺勤") { return .absent }
             if text.contains("迟到") { return .late }
             if text.contains("早退") { return .earlyLeave }

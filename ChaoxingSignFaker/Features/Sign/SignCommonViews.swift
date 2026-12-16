@@ -167,6 +167,7 @@ struct SignAccountsSection: View {
     @Binding var selection: Set<String>
     @Binding var showSheet: Bool
     var actionName: String = "签到"
+    var isEditable: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -174,8 +175,15 @@ struct SignAccountsSection: View {
                 SectionHeader(title: "\(actionName)账号", subtitle: "已选择 \(selection.count) 个账号")
                 Button("管理") { showSheet = true }
                     .font(.footnote.weight(.semibold))
+                    .disabled(!isEditable)
             }
-            SignAccountList(accounts: accounts, selection: $selection)
+            SignAccountList(accounts: accounts, selection: $selection, isEditable: isEditable)
+            if !isEditable {
+                Text("账号选择已锁定")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 }

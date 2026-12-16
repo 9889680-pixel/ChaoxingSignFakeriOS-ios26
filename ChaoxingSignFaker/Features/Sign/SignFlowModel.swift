@@ -14,6 +14,7 @@ final class SignFlowModel {
     var signOut: SignOutInfo?
     var locationDetail: LocationDetailInfo?
     var isFaceRequired = false
+    var isSigningForOthers = false
     var isLoading = true
     var errorMessage: String?
     var accounts: [AccountChoice] = []
@@ -21,6 +22,7 @@ final class SignFlowModel {
     var session: SignSession?
     var faceChoices: [String: FaceChoice] = [:]
     var location: SignLocation?
+    private var refreshTask: Task<Void, Never>?
 
     var isSignOut: Bool { destination.isSignOut }
     var actionName: String { destination.actionName }
@@ -42,6 +44,12 @@ final class SignFlowModel {
         accounts.contains { !$0.isSelf && !$0.isObsolete }
     }
 
+    var canContinueSigning: Bool {
+        guard let session else { return false }
+        if session.rows.isEmpty { return true }
+        return session.hasResumableRows
+    }
+
     func load() async {
         guard let client = app.client else {
             errorMessage = "登录已失效，请重新登录"
@@ -50,28 +58,39 @@ final class SignFlowModel {
         }
         isLoading = true
         errorMessage = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        signInfo = [:]
+        isFaceRequired = false
+        isSigningForOthers = false
+        locationDetail = nil
+        signOut = nil
+        location = nil
+        accounts = []
+        selection = []
+        session = nil
         do {
             let signer = ChaoxingSigner(client: client, destination: destination)
             self.signer = signer
             let check = try await signer.preSign()
-            let status = check.status
-            let resolvedStatus: SignActivityStatus
-            if status == .alreadySigned {
-                resolvedStatus = .alreadySigned
-            } else if destination.isEnded {
-                resolvedStatus = .expired
+            let info: JSONMap
+            if destination.isOldSignVersion {
+                info = [:]
             } else {
-                resolvedStatus = status
+                info = try await signer.getSignInfo()
             }
+            let state = resolvedState(check: check, info: info)
+            let resolvedStatus = state.status
+            let currentEnded = state.ended
             self.status = resolvedStatus
             attendance = AttendanceStatus.resolve(
                 official: check.attendance,
                 signStatus: resolvedStatus,
-                isEnded: destination.isEnded,
+                isEnded: currentEnded,
                 isSignOut: destination.isSignOut
             )
-            if let info = try? await signer.getSignInfo(), !info.isEmpty {
-                signInfo = info
+            signInfo = info
+            if !info.isEmpty {
                 isFaceRequired = info.intValue("openCheckFaceFlag") == 1
                 let targetLatitude = info.doubleValue("locationLatitude")
                 let targetLongitude = info.doubleValue("locationLongitude")
@@ -98,11 +117,97 @@ final class SignFlowModel {
             }
             accounts = app.accountChoices()
             selection = resolvedStatus == .alreadySigned ? [] : [client.phoneNumber]
-            session = SignSession(app: app, destination: destination)
+            let newSession = SignSession(app: app, destination: destination)
+            newSession.onAccountUnavailable = { [weak self] id in
+                self?.selection.remove(id)
+            }
+            newSession.onAccountObsolete = { [weak self] id in
+                guard let self else { return }
+                if let index = self.accounts.firstIndex(where: { $0.id == id }) {
+                    self.accounts[index].isObsolete = true
+                }
+                self.selection.remove(id)
+            }
+            session = newSession
+            startActivityRefreshLoop()
         } catch {
             errorMessage = app.message(for: error, isSignOut: destination.isSignOut)
         }
         isLoading = false
+    }
+
+    func refreshActivityStatus() async {
+        guard !isLoading,
+              session?.isSigning != true,
+              session?.rows.isEmpty != false,
+              let client = app.client else { return }
+        do {
+            let signer = ChaoxingSigner(client: client, destination: destination)
+            let check = try await signer.preSignForDisplay()
+            let info: JSONMap
+            if destination.isOldSignVersion {
+                info = [:]
+            } else {
+                info = try await signer.getSignInfo()
+            }
+            let state = resolvedState(check: check, info: info)
+            self.signer = signer
+            if !isSigningForOthers {
+                status = state.status
+            }
+            attendance = AttendanceStatus.resolve(
+                official: check.attendance,
+                signStatus: state.status,
+                isEnded: state.ended,
+                isSignOut: destination.isSignOut
+            )
+        } catch {
+        }
+    }
+
+    private func resolvedState(
+        check: SignPrecheck,
+        info: JSONMap
+    ) -> (status: SignActivityStatus, ended: Bool) {
+        let currentEnded: Bool
+        if let remoteStatus = info.int("status") {
+            let endTime = info.int64("endtime") ?? info.int64("endTime")
+            currentEnded = ActivityLifecycle.isEnded(status: remoteStatus, endTime: endTime)
+        } else {
+            currentEnded = destination.isEnded
+        }
+        if check.status == .alreadySigned {
+            return (.alreadySigned, currentEnded)
+        }
+        if check.status == .expired || currentEnded {
+            return (.expired, currentEnded)
+        }
+        return (check.status, currentEnded)
+    }
+
+    private func startActivityRefreshLoop() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(30))
+                } catch {
+                    return
+                }
+                guard let self, !Task.isCancelled else { return }
+                await self.refreshActivityStatus()
+            }
+        }
+    }
+
+    func stopRefreshing() {
+        refreshTask?.cancel()
+        refreshTask = nil
+    }
+
+    func ensureActivityRefresh() {
+        guard refreshTask == nil, errorMessage == nil else { return }
+        startActivityRefreshLoop()
     }
 
     func selectAllAccounts() {
@@ -112,7 +217,9 @@ final class SignFlowModel {
     func allowSignForOthers() {
         let otherAccounts = accounts.filter { !$0.isSelf && !$0.isObsolete }
         guard !otherAccounts.isEmpty else { return }
+        accounts.removeAll { $0.isSelf }
         selection = Set(otherAccounts.map(\.id))
+        isSigningForOthers = true
         status = .ready
     }
 
@@ -134,6 +241,7 @@ final class SignFlowModel {
     ) {
         guard let session, !session.allSucceeded else { return }
         if !session.rows.isEmpty {
+            guard session.hasResumableRows else { return }
             session.resumeUnfinished(input: makePayload)
         } else {
             startSign(makePayload: makePayload)

@@ -12,6 +12,7 @@ struct PhotoSignView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var flow: SignFlowModel?
     @State private var mode: Mode = .click
     @State private var pickerItem: PhotosPickerItem?
@@ -48,19 +49,32 @@ struct PhotoSignView: View {
                 await model.load()
                 syncMode(with: model)
             }
+            flow?.ensureActivityRefresh()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, let flow else { return }
+            Task { await flow.refreshActivityStatus() }
+        }
+        .onDisappear {
+            flow?.stopRefreshing()
         }
         .sheet(isPresented: $showAccountSheet) {
             if let flow {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
                     selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
-                    actionName: actionName
+                    actionName: actionName,
+                    isEditable: flow.session?.rows.isEmpty ?? true
                 )
             }
         }
         .sheet(isPresented: $showFaceSheet) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
+                FaceSelectionSheet(
+                    accounts: flow.selectedAccounts,
+                    actionName: actionName,
+                    initialChoices: flow.faceChoices
+                ) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
                 }
             }
@@ -140,7 +154,8 @@ struct PhotoSignView: View {
                 accounts: flow.accounts,
                 selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
                 showSheet: $showAccountSheet,
-                actionName: actionName
+                actionName: actionName,
+                isEditable: flow.session?.rows.isEmpty ?? true
             )
 
             FaceSummaryCard(
@@ -150,7 +165,11 @@ struct PhotoSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
+            SignProgressView(
+                rows: flow.session?.rows ?? [],
+                isSigning: flow.session?.isSigning ?? false,
+                onRetry: { id in flow.session?.retry(accountID: id) }
+            )
 
             SignPrimaryAction(
                 title: primaryActionTitle(flow),
@@ -266,6 +285,9 @@ struct PhotoSignView: View {
 
     private func primaryActionTitle(_ flow: SignFlowModel) -> String {
         if flow.session?.allSucceeded == true { return "全部账号已\(actionName)" }
+        if flow.session?.rows.isEmpty == false, flow.session?.hasResumableRows == false {
+            return "没有可继续账号"
+        }
         if flow.selection.isEmpty { return "请选择\(actionName)账号" }
         if let session = flow.session, !session.rows.isEmpty { return "继续剩余账号\(actionName)" }
         return "为 \(flow.selection.count) 个账号\(actionName)"
@@ -275,7 +297,7 @@ struct PhotoSignView: View {
         let canSubmitPhoto = isPhotoMode(flow) ? uploadData != nil : true
         return canSubmitPhoto
             && !flow.selection.isEmpty
-            && flow.session?.allSucceeded != true
+            && flow.canContinueSigning
     }
 
     private func isPhotoMode(_ flow: SignFlowModel) -> Bool {

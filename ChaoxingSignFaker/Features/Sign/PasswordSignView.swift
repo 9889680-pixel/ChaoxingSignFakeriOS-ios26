@@ -5,6 +5,7 @@ struct PasswordSignView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var flow: SignFlowModel?
     @State private var code = ""
     @State private var isVerifying = false
@@ -13,6 +14,7 @@ struct PasswordSignView: View {
     @State private var showFaceSheet = false
     @State private var locationService = LocationService()
     @State private var useCurrentLocation = false
+    @State private var hasConfiguredLocation = false
 
     private var actionName: String {
         destination.actionName
@@ -43,11 +45,16 @@ struct PasswordSignView: View {
                 let model = SignFlowModel(app: app, destination: destination)
                 flow = model
                 await model.load()
-                if model.signInfo.intValue("ifopenAddress") == 1 {
-                    useCurrentLocation = true
-                    locationService.start()
-                }
+                configureLocationIfNeeded(model)
             }
+            flow?.ensureActivityRefresh()
+            if let flow, useCurrentLocation, flow.signInfo.intValue("ifopenAddress") == 1 {
+                locationService.start()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, let flow else { return }
+            Task { await flow.refreshActivityStatus() }
         }
         .onChange(of: locationService.updateToken) { _, _ in
             guard useCurrentLocation, let coordinate = locationService.currentBD09 else { return }
@@ -58,6 +65,7 @@ struct PasswordSignView: View {
             )
         }
         .onDisappear {
+            flow?.stopRefreshing()
             locationService.stop()
         }
         .sheet(isPresented: $showAccountSheet) {
@@ -68,13 +76,18 @@ struct PasswordSignView: View {
                         get: { flow.selection },
                         set: { flow.selection = $0 }
                     ),
-                    actionName: actionName
+                    actionName: actionName,
+                    isEditable: flow.session?.rows.isEmpty ?? true
                 )
             }
         }
         .sheet(isPresented: $showFaceSheet) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
+                FaceSelectionSheet(
+                    accounts: flow.selectedAccounts,
+                    actionName: actionName,
+                    initialChoices: flow.faceChoices
+                ) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
                 }
             }
@@ -160,7 +173,8 @@ struct PasswordSignView: View {
                     set: { flow.selection = $0 }
                 ),
                 showSheet: $showAccountSheet,
-                actionName: actionName
+                actionName: actionName,
+                isEditable: flow.session?.rows.isEmpty ?? true
             )
 
             FaceSummaryCard(
@@ -170,14 +184,18 @@ struct PasswordSignView: View {
                 onTap: { showFaceSheet = true }
             )
 
-            SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
+            SignProgressView(
+                rows: flow.session?.rows ?? [],
+                isSigning: flow.session?.isSigning ?? false,
+                onRetry: { id in flow.session?.retry(accountID: id) }
+            )
 
             SignPrimaryAction(
                 title: primaryActionTitle(flow),
                 isEnabled: code.count == passwordLength
                     && !flow.selection.isEmpty
                     && isLocationReady(flow)
-                    && flow.session?.allSucceeded != true,
+                    && flow.canContinueSigning,
                 isLoading: flow.session?.isSigning ?? false,
                 actionName: actionName
             ) {
@@ -195,9 +213,13 @@ struct PasswordSignView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Button("重新加载") {
-                Task { await flow?.load() }
-            }
+                Button("重新加载") {
+                    Task {
+                        guard let flow else { return }
+                        await flow.load()
+                        configureLocationIfNeeded(flow)
+                    }
+                }
             .buttonStyle(SecondaryButtonStyle())
             .frame(maxWidth: 180)
         }
@@ -316,8 +338,18 @@ struct PasswordSignView: View {
         flow.signInfo.intValue("ifopenAddress") != 1 || !useCurrentLocation || flow.location != nil
     }
 
+    private func configureLocationIfNeeded(_ flow: SignFlowModel) {
+        guard flow.signInfo.intValue("ifopenAddress") == 1, !hasConfiguredLocation else { return }
+        hasConfiguredLocation = true
+        useCurrentLocation = true
+        locationService.start()
+    }
+
     private func primaryActionTitle(_ flow: SignFlowModel) -> String {
         if flow.session?.allSucceeded == true { return "全部账号已\(actionName)" }
+        if flow.session?.rows.isEmpty == false, flow.session?.hasResumableRows == false {
+            return "没有可继续账号"
+        }
         if flow.selection.isEmpty { return "请选择\(actionName)账号" }
         if flow.signInfo.intValue("ifopenAddress") == 1, useCurrentLocation, flow.location == nil {
             return "正在获取当前位置"

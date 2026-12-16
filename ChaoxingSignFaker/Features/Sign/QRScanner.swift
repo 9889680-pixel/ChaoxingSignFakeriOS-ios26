@@ -68,6 +68,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        controller?.cameraDidDisappear()
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.session.stopRunning()

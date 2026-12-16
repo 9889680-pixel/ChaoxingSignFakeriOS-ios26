@@ -3,6 +3,7 @@ import SwiftUI
 struct SignAccountList: View {
     let accounts: [AccountChoice]
     @Binding var selection: Set<String>
+    var isEditable: Bool = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,8 +42,8 @@ struct SignAccountList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(account.isObsolete)
-                .opacity(account.isObsolete ? 0.55 : 1)
+                .disabled(!isEditable || account.isObsolete)
+                .opacity(!isEditable || account.isObsolete ? 0.55 : 1)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(selection.contains(account.id) ? "已选择" : "未选择")
                 if account.id != accounts.last?.id {
@@ -56,6 +57,7 @@ struct SignAccountList: View {
 
 struct SignProgressView: View {
     let rows: [SignRow]
+    var isSigning: Bool = false
     var onRetry: ((String) -> Void)?
 
     var body: some View {
@@ -73,6 +75,11 @@ struct SignProgressView: View {
                                     .foregroundStyle(row.state == .failed ? Color.appDanger : Color.secondary)
                                     .lineLimit(2)
                             }
+                            if row.isObsolete {
+                                Text("会话过期")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Color.appDanger)
+                            }
                         }
                         .accessibilityElement(children: .combine)
                         Spacer()
@@ -81,12 +88,13 @@ struct SignProgressView: View {
                                 .font(.caption)
                                 .foregroundStyle(Color.appTeal)
                         }
-                        if row.state == .failed, let onRetry {
+                        if row.state == .failed, let onRetry, isRetryAllowed(row) {
                             Button("重试") {
                                 onRetry(row.id)
                             }
                             .font(.caption.weight(.semibold))
                             .buttonStyle(.borderless)
+                            .disabled(isSigning)
                         }
                     }
                     .padding(.vertical, 8)
@@ -119,6 +127,15 @@ struct SignProgressView: View {
             Image(systemName: "xmark.octagon.fill")
                 .foregroundStyle(Color.appDanger)
         }
+    }
+
+    private func isRetryAllowed(_ row: SignRow) -> Bool {
+        if row.isObsolete { return false }
+        if let error = row.error {
+            if case .sessionExpired = error, !row.isSelf { return false }
+            if error.shouldDeselect { return false }
+        }
+        return true
     }
 }
 
@@ -190,12 +207,13 @@ struct AccountSelectorSheet: View {
     let accounts: [AccountChoice]
     @Binding var selection: Set<String>
     var actionName: String = "签到"
+    var isEditable: Bool = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                SignAccountList(accounts: accounts, selection: $selection)
+                SignAccountList(accounts: accounts, selection: $selection, isEditable: isEditable)
                     .padding()
             }
             .background(Color.appPage)
