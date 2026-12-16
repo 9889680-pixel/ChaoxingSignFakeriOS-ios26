@@ -3,6 +3,7 @@ import SwiftUI
 struct SignScreenHeader: View {
     let destination: SignDestination
     let subtitle: String?
+    var isEnded: Bool? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -21,7 +22,7 @@ struct SignScreenHeader: View {
                 }
             }
             Spacer(minLength: 0)
-            if destination.isEnded {
+            if isEnded ?? destination.isEnded {
                 Pill(text: "已结束", color: .appDanger, filled: true)
             } else if destination.isLate {
                 Pill(text: "疑似迟到", color: .appWarning, filled: true)

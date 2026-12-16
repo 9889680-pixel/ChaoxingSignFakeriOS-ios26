@@ -27,6 +27,7 @@ struct QRCodeSignView: View {
     @State private var preflightLoading = false
     @State private var preflightDone = false
     @State private var preflightFailed = false
+    @State private var preflightEnded: Bool?
     @State private var preflightSignOut: SignOutInfo?
     @State private var pendingContinuous = false
     @State private var pendingForOthers = false
@@ -99,7 +100,6 @@ struct QRCodeSignView: View {
             coordinator.cancelPending()
             if payload == nil {
                 pendingContinuous = false
-                pendingForOthers = false
                 waitingForContinuousCode = false
             }
         }) {
@@ -176,14 +176,19 @@ struct QRCodeSignView: View {
             let signer = ChaoxingSigner(client: client, destination: destination)
             let check = try await signer.preSign()
             let status = check.status
+            let info = try? await signer.getSignInfo()
+            let currentEnded: Bool
+            if let info, let remoteStatus = info.int("status") {
+                let endTime = info.int64("endtime") ?? info.int64("endTime")
+                currentEnded = ActivityLifecycle.isEnded(status: remoteStatus, endTime: endTime)
+            } else {
+                currentEnded = destination.isEnded
+            }
+            preflightEnded = currentEnded
             var pageStatus: SignActivityStatus?
             if status == .alreadySigned {
-                if destination.isEnded {
-                    pageStatus = .alreadySigned
-                } else {
-                    coordinator.isScanning = true
-                }
-            } else if status == .expired || destination.isEnded {
+                pageStatus = .alreadySigned
+            } else if status == .expired || currentEnded {
                 pageStatus = .expired
             } else {
                 coordinator.isScanning = true
@@ -191,11 +196,11 @@ struct QRCodeSignView: View {
             preflightAttendance = AttendanceStatus.resolve(
                 official: check.attendance,
                 signStatus: status,
-                isEnded: destination.isEnded,
+                isEnded: currentEnded,
                 isSignOut: destination.isSignOut
             )
             if let pageStatus {
-                if let info = try? await signer.getSignInfo(), !info.isEmpty {
+                if let info, !info.isEmpty {
                     preflightSignOut = SignFlowModel.signOutInfo(
                         from: info,
                         classId: destination.classId,
@@ -216,6 +221,7 @@ struct QRCodeSignView: View {
     private func retryPreflight() {
         preflightStatus = nil
         preflightAttendance = .unknown
+        preflightEnded = nil
         preflightSignOut = nil
         preflightFailed = false
         preflightLoading = true
@@ -247,6 +253,13 @@ struct QRCodeSignView: View {
     @ViewBuilder
     private var pageContent: some View {
         VStack(spacing: 16) {
+            if let destination, flow == nil {
+                SignScreenHeader(
+                    destination: destination,
+                    subtitle: "二维码签到",
+                    isEnded: preflightEnded
+                )
+            }
             if preflightLoading {
                 LoadingStateView(text: "正在检查签到状态").card()
             } else if let preflightStatus {

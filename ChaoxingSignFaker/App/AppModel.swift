@@ -268,7 +268,9 @@ final class AppModel {
 
     func accountChoices() -> [AccountChoice] {
         var result: [AccountChoice] = []
+        var excluded = Set<String>()
         if let client {
+            excluded.insert(client.phoneNumber)
             result.append(
                 AccountChoice(
                     id: client.phoneNumber,
@@ -279,7 +281,19 @@ final class AppModel {
                 )
             )
         }
-        for session in data.otherUsers {
+        if let original = cloneBackup?.client, !excluded.contains(original.phoneNumber) {
+            excluded.insert(original.phoneNumber)
+            result.append(
+                AccountChoice(
+                    id: original.phoneNumber,
+                    name: original.profile?.name ?? "本账号",
+                    isSelf: false,
+                    isObsolete: false,
+                    maskedPhone: mask(original.phoneNumber)
+                )
+            )
+        }
+        for session in data.otherUsers where !excluded.contains(session.phoneNumber) {
             result.append(
                 AccountChoice(
                     id: session.phoneNumber,
@@ -298,6 +312,10 @@ final class AppModel {
             guard let client else { throw AppError.sessionExpired }
             ensureUniqueDeviceCode(for: client)
             return client
+        }
+        if let original = cloneBackup?.client, original.phoneNumber == account.id {
+            ensureUniqueDeviceCode(for: original)
+            return original
         }
         if let cached = otherUserClients[account.id] {
             ensureUniqueDeviceCode(for: cached)
