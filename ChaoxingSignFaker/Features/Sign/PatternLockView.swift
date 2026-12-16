@@ -85,6 +85,9 @@ struct PatternLockView: View {
     private func dragGesture(points: [CGPoint]) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                if currentPoint == nil {
+                    path = []
+                }
                 handleDrag(value.location, points: points)
             }
             .onEnded { _ in

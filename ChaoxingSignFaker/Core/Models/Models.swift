@@ -160,6 +160,7 @@ struct SignDestination: Codable, Hashable, Identifiable {
     var isSignOut: Bool
 
     var id: String { "\(kind.rawValue)-\(activeId)-\(classId)" }
+    var actionName: String { isSignOut ? "签退" : "签到" }
 }
 
 struct SignOutInfo: Hashable {

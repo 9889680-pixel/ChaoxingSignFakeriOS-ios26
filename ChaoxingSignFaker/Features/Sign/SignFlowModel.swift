@@ -23,6 +23,7 @@ final class SignFlowModel {
     var location: SignLocation?
 
     var isSignOut: Bool { destination.isSignOut }
+    var actionName: String { destination.actionName }
 
     init(app: AppModel, destination: SignDestination) {
         self.app = app
@@ -35,6 +36,10 @@ final class SignFlowModel {
 
     var needsFaceSelection: Bool {
         isFaceRequired && selectedAccounts.contains(where: { faceChoices[$0.id] == nil })
+    }
+
+    var hasSelectableOtherAccounts: Bool {
+        accounts.contains { !$0.isSelf && !$0.isObsolete }
     }
 
     func load() async {
@@ -95,19 +100,19 @@ final class SignFlowModel {
             selection = resolvedStatus == .alreadySigned ? [] : [client.phoneNumber]
             session = SignSession(app: app, destination: destination)
         } catch {
-            errorMessage = app.message(for: error)
+            errorMessage = app.message(for: error, isSignOut: destination.isSignOut)
         }
         isLoading = false
     }
 
     func selectAllAccounts() {
-        selection = Set(accounts.map(\.id))
+        selection = Set(accounts.filter { !$0.isObsolete }.map(\.id))
     }
 
     func allowSignForOthers() {
-        if let phone = app.client?.phoneNumber {
-            selection = Set(accounts.filter { $0.id != phone }.map(\.id))
-        }
+        let otherAccounts = accounts.filter { !$0.isSelf && !$0.isObsolete }
+        guard !otherAccounts.isEmpty else { return }
+        selection = Set(otherAccounts.map(\.id))
         status = .ready
     }
 
@@ -115,12 +120,24 @@ final class SignFlowModel {
         makePayload: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload
     ) {
         guard let session else { return }
+        guard !session.allSucceeded else { return }
         let chosen = selectedAccounts
         guard !chosen.isEmpty else {
             app.toast = ToastMessage(text: "请至少选择一个账号", isError: true)
             return
         }
         session.start(accounts: chosen, forceSign: app.alwaysForceSign, input: makePayload)
+    }
+
+    func startOrResumeSign(
+        makePayload: @escaping @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload
+    ) {
+        guard let session, !session.allSucceeded else { return }
+        if !session.rows.isEmpty {
+            session.resumeUnfinished(input: makePayload)
+        } else {
+            startSign(makePayload: makePayload)
+        }
     }
 
     func faceObjectID(

@@ -431,7 +431,7 @@ struct QRScannerScreen: View {
                             .foregroundStyle(.white.opacity(0.9))
                             .multilineTextAlignment(.center)
                     } else {
-                        Text("将签到二维码放入取景框")
+                        Text("将二维码放入取景框")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white)
                     }

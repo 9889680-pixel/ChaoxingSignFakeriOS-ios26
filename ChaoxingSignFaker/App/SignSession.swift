@@ -17,6 +17,7 @@ final class SignSession {
     private var isCancelled = false
     private var storedAccounts: [AccountChoice] = []
     private var storedInput: (@MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload)?
+    private var signingTask: Task<Void, Never>?
 
     init(app: AppModel, destination: SignDestination) {
         self.app = app
@@ -25,6 +26,10 @@ final class SignSession {
 
     var allSucceeded: Bool {
         !rows.isEmpty && rows.allSatisfy { $0.state == .success || $0.state == .late }
+    }
+
+    private var actionName: String {
+        destination.actionName
     }
 
     func start(
@@ -41,7 +46,7 @@ final class SignSession {
         self.storedAccounts = accounts
         self.storedInput = input
         isCancelled = false
-        Task { await run(accounts: accounts, indices: Array(accounts.indices), input: input) }
+        signingTask = Task { await run(accounts: accounts, indices: Array(accounts.indices), input: input) }
     }
 
     func resumeUnfinished() {
@@ -70,7 +75,7 @@ final class SignSession {
             rows[index].error = nil
         }
         resolveCaptcha(nil)
-        Task { await run(accounts: storedAccounts, indices: targets, input: input) }
+        signingTask = Task { await run(accounts: storedAccounts, indices: targets, input: input) }
     }
 
     private func run(
@@ -81,7 +86,7 @@ final class SignSession {
         var successes = rows.filter { $0.state == .success || $0.state == .late }.count
         for (position, index) in indices.enumerated() {
             guard indices.contains(index), accounts.indices.contains(index), rows.indices.contains(index) else { continue }
-            if isCancelled { break }
+            if isCancelled || Task.isCancelled { break }
             let account = accounts[index]
             rows[index].state = .loading
             do {
@@ -96,17 +101,20 @@ final class SignSession {
                 successes += 1
                 app.incrementSign(destination.kind, isOtherUser: !account.isSelf)
             } catch {
-                if error is CancellationError { break }
+                if error is CancellationError {
+                    rows[index].state = .idle
+                    break
+                }
                 let appError = error as? AppError ?? .generic(error.localizedDescription)
                 rows[index].state = .failed
-                rows[index].message = appError.errorDescription ?? "签到失败"
+                rows[index].message = appError.message(isSignOut: destination.isSignOut)
                 rows[index].error = appError
                 if case .sessionExpired = appError, !account.isSelf {
                     rows[index].isObsolete = true
                     app.markObsolete(account.id)
                 }
                 if appError.shouldDeselect {
-                    rows[index].message = appError.errorDescription ?? "签到失败"
+                    rows[index].message = appError.message(isSignOut: destination.isSignOut)
                 }
                 switch appError {
                 case .qrExpired, .wrongPosition, .cancelled, .face:
@@ -121,8 +129,9 @@ final class SignSession {
         }
         isSigning = false
         finished = true
-        summary = successes > 0 ? "已完成 \(successes) 个账号的签到" : "签到未完成"
+        summary = successes > 0 ? "已完成 \(successes) 个账号的\(actionName)" : "\(actionName)未完成"
         resolveCaptcha(nil)
+        signingTask = nil
     }
 
     func retry(accountID: String) {
@@ -135,7 +144,7 @@ final class SignSession {
         rows[index].state = .loading
         rows[index].message = ""
         rows[index].error = nil
-        Task {
+        signingTask = Task {
             do {
                 try await sign(
                     account: account,
@@ -147,14 +156,23 @@ final class SignSession {
                 rows[index].message = destination.isLate ? "疑似迟到" : ""
                 app.incrementSign(destination.kind, isOtherUser: !account.isSelf)
             } catch {
+                if error is CancellationError {
+                    rows[index].state = .idle
+                    rows[index].message = ""
+                    rows[index].error = nil
+                    isSigning = false
+                    signingTask = nil
+                    return
+                }
                 let appError = error as? AppError ?? .generic(error.localizedDescription)
                 rows[index].state = .failed
-                rows[index].message = appError.errorDescription ?? "签到失败"
+                rows[index].message = appError.message(isSignOut: destination.isSignOut)
                 rows[index].error = appError
             }
             isSigning = false
             finished = true
             summary = rows.contains(where: { $0.state == .failed }) ? "仍有账号未完成" : "已完成全部账号"
+            signingTask = nil
         }
     }
 
@@ -249,7 +267,7 @@ final class SignSession {
             )
         case .qrCode:
             guard let qrCode = payload.qrPayload else {
-                throw AppError.generic("请先扫描签到二维码")
+                throw AppError.generic("请先扫描\(actionName)二维码")
             }
             return try await signer.signQRCode(
                 payload: qrCode,
@@ -304,6 +322,8 @@ final class SignSession {
 
     func cancel() {
         isCancelled = true
+        signingTask?.cancel()
+        signingTask = nil
         resolveCaptcha(nil)
     }
 }

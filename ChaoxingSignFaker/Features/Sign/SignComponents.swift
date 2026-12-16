@@ -41,6 +41,8 @@ struct SignAccountList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(account.isObsolete)
+                .opacity(account.isObsolete ? 0.55 : 1)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(selection.contains(account.id) ? "已选择" : "未选择")
                 if account.id != accounts.last?.id {
@@ -187,6 +189,7 @@ struct SignSectionCard<Content: View>: View {
 struct AccountSelectorSheet: View {
     let accounts: [AccountChoice]
     @Binding var selection: Set<String>
+    var actionName: String = "签到"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -196,7 +199,7 @@ struct AccountSelectorSheet: View {
                     .padding()
             }
             .background(Color.appPage)
-            .navigationTitle("选择签到账号")
+            .navigationTitle("选择\(actionName)账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

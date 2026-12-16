@@ -314,7 +314,7 @@ struct ActivityRow: View {
                 IconBadge(icon: activity.signType.iconName, color: color(for: activity.signType))
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(activity.nameOne.isEmpty ? activity.signType.title : activity.nameOne)
+                        Text(activity.nameOne.isEmpty ? typeTitle : activity.nameOne)
                             .font(.system(.subheadline, design: .rounded).weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
@@ -351,6 +351,12 @@ struct ActivityRow: View {
             .card(padding: 12)
         }
         .buttonStyle(.plain)
+    }
+
+    private var typeTitle: String {
+        activity.isSignOut
+            ? activity.signType.title.replacingOccurrences(of: "签到", with: "签退")
+            : activity.signType.title
     }
 
     private func color(for type: SignType) -> Color {

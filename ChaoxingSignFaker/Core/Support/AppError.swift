@@ -73,6 +73,18 @@ enum AppError: LocalizedError {
         }
     }
 
+    func message(isSignOut: Bool) -> String {
+        let text = errorDescription ?? "签到失败"
+        guard isSignOut else { return text }
+        if case .signEnded = self {
+            return "签退已结束"
+        }
+        return text
+            .replacingOccurrences(of: "签到码", with: "\u{FFFC}")
+            .replacingOccurrences(of: "签到", with: "签退")
+            .replacingOccurrences(of: "\u{FFFC}", with: "签到码")
+    }
+
     static func fromNetwork(_ error: Error) -> AppError {
         if error is CancellationError { return .cancelled }
         let nsError = error as NSError

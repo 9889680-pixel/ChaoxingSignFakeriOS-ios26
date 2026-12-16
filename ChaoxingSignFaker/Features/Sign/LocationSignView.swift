@@ -18,13 +18,17 @@ struct LocationSignView: View {
     @State private var isWaitingForCurrentLocation = false
     @State private var addressResolutionID = UUID()
 
+    private var actionName: String {
+        destination.actionName
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 if let flow {
                     content(flow)
                 } else {
-                    LoadingStateView(text: "正在获取位置签到信息")
+                    LoadingStateView(text: "正在获取位置\(actionName)信息")
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
@@ -32,7 +36,7 @@ struct LocationSignView: View {
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
-        .navigationTitle("位置签到")
+        .navigationTitle("位置\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if flow == nil {
@@ -70,19 +74,20 @@ struct LocationSignView: View {
             if let flow {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
-                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 })
+                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
+                    actionName: actionName
                 )
             }
         }
         .sheet(isPresented: $showFaceSheet) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts) { choices in
+                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
                 }
             }
         }
         .sheet(isPresented: $showFavorites) {
-            FavoriteLocationPicker { stored in
+            FavoriteLocationPicker(actionName: actionName) { stored in
                 let location = stored.signLocation
                 isWaitingForCurrentLocation = false
                 self.flow?.location = location
@@ -90,9 +95,9 @@ struct LocationSignView: View {
             }
         }
         .sheet(item: captchaBinding) { prompt in
-            CaptchaSheet(prompt: prompt) { resolution in
-                flow?.session?.resolveCaptcha(resolution)
-            }
+                CaptchaSheet(prompt: prompt, actionName: actionName) { resolution in
+                    flow?.session?.resolveCaptcha(resolution)
+                }
         }
     }
 
@@ -107,13 +112,13 @@ struct LocationSignView: View {
     private func content(_ flow: SignFlowModel) -> some View {
         SignScreenHeader(
             destination: destination,
-            subtitle: flow.locationDetail.flatMap { $0.range > 0 ? "签到范围 \($0.range) 米" : nil }
+            subtitle: flow.locationDetail.flatMap { $0.range > 0 ? "\(actionName)范围 \($0.range) 米" : nil }
         )
         if let signOut = flow.signOut {
             SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
         }
         if flow.isLoading {
-            LoadingStateView(text: "正在签到预检").card()
+            LoadingStateView(text: "正在\(actionName)预检").card()
         } else if let error = flow.errorMessage {
             VStack(spacing: 10) {
                 Text(error)
@@ -128,7 +133,7 @@ struct LocationSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() },
+                onSignForOthers: flow.hasSelectableOtherAccounts ? { flow.allowSignForOthers() } : nil,
                 isSignOut: destination.isSignOut,
                 attendance: flow.attendance
             ).card()
@@ -152,7 +157,7 @@ struct LocationSignView: View {
             MapReader { proxy in
                 Map(position: $camera, interactionModes: [.pan, .zoom]) {
                     if let selected = flow.location {
-                        Annotation("签到位置", coordinate: CoordinateConverter.bd09ToMapKit(
+                        Annotation("\(actionName)位置", coordinate: CoordinateConverter.bd09ToMapKit(
                             CLLocationCoordinate2D(latitude: selected.latitude, longitude: selected.longitude)
                         )) {
                             Image(systemName: "mappin.circle.fill")
@@ -245,7 +250,7 @@ struct LocationSignView: View {
                     Image(systemName: "mappin.and.ellipse")
                         .foregroundStyle(Color.appOrange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(location.address.isEmpty ? "点击地图选择签到位置" : location.address)
+                        Text(location.address.isEmpty ? "点击地图选择\(actionName)位置" : location.address)
                             .font(.footnote.weight(.medium))
                             .lineLimit(2)
                         Text(String(format: "%.5f, %.5f", location.latitude, location.longitude))
@@ -278,10 +283,10 @@ struct LocationSignView: View {
             Image(systemName: "location.slash.fill")
                 .foregroundStyle(Color.appWarning)
             VStack(alignment: .leading, spacing: 2) {
-                Text("服务端未下发签到点坐标")
+                Text("服务端未下发\(actionName)点坐标")
                     .font(.subheadline.weight(.semibold))
                 Text(target.range > 0
-                     ? "签到范围 \(target.range) 米，但本机无法计算目标距离。请按老师给出的地点选点，最终以服务端为准。"
+                     ? "\(actionName)范围 \(target.range) 米，但本机无法计算目标距离。请按老师给出的地点选点，最终以服务端为准。"
                      : "本机无法计算目标距离。请按老师给出的地点选点，最终以服务端为准。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -295,7 +300,7 @@ struct LocationSignView: View {
         HStack(spacing: 10) {
             Image(systemName: "mappin.slash")
                 .foregroundStyle(Color.appWarning)
-            Text("还没有选择签到位置，请定位或点击地图选点。")
+            Text("还没有选择\(actionName)位置，请定位或点击地图选点。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -313,11 +318,11 @@ struct LocationSignView: View {
             Image(systemName: isInside ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(isInside ? Color.appSuccess : Color.appWarning)
             VStack(alignment: .leading, spacing: 2) {
-                Text(hasRange ? (isInside ? "位于签到范围内" : "超出签到范围") : "签到范围未限制")
+                Text(hasRange ? (isInside ? "位于\(actionName)范围内" : "超出\(actionName)范围") : "\(actionName)范围未限制")
                     .font(.subheadline.weight(.semibold))
                 Text(hasRange
-                     ? "距离签到点约 \(Int(distance)) 米，允许范围 \(target.range) 米"
-                     : "距离签到点约 \(Int(distance)) 米，服务端未设置范围限制")
+                     ? "距离\(actionName)点约 \(Int(distance)) 米，允许范围 \(target.range) 米"
+                     : "距离\(actionName)点约 \(Int(distance)) 米，服务端未设置范围限制")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -331,7 +336,8 @@ struct LocationSignView: View {
             SignAccountsSection(
                 accounts: flow.accounts,
                 selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
-                showSheet: $showAccountSheet
+                showSheet: $showAccountSheet,
+                actionName: actionName
             )
 
             FaceSummaryCard(
@@ -345,14 +351,18 @@ struct LocationSignView: View {
 
             SignPrimaryAction(
                 title: primaryActionTitle(flow),
-                isEnabled: flow.location != nil && !flow.selection.isEmpty && isLocationInRange(flow),
-                isLoading: flow.session?.isSigning ?? false
+                isEnabled: flow.location != nil
+                    && !flow.selection.isEmpty
+                    && isLocationInRange(flow)
+                    && flow.session?.allSucceeded != true,
+                isLoading: flow.session?.isSigning ?? false,
+                actionName: actionName
             ) {
                 if flow.needsFaceSelection {
                     showFaceSheet = true
                     return
                 }
-                flow.startSign { account, client in
+                flow.startOrResumeSign { account, client in
                     let faceID = try await flow.faceObjectID(for: account, client: client)
                     return SignPayload(location: flow.location, faceObjectID: faceID)
                 }
@@ -361,16 +371,22 @@ struct LocationSignView: View {
     }
 
     private func primaryActionTitle(_ flow: SignFlowModel) -> String {
+        if flow.session?.allSucceeded == true {
+            return "全部账号已\(actionName)"
+        }
         if flow.location == nil {
-            return "请先选择签到位置"
+            return "请先选择\(actionName)位置"
         }
         if !isLocationInRange(flow) {
-            return "位置超出签到范围"
+            return "位置超出\(actionName)范围"
         }
         if flow.selection.isEmpty {
-            return "请选择签到账号"
+            return "请选择\(actionName)账号"
         }
-        return "为 \(flow.selection.count) 个账号签到"
+        if let session = flow.session, !session.rows.isEmpty {
+            return "继续剩余账号\(actionName)"
+        }
+        return "为 \(flow.selection.count) 个账号\(actionName)"
     }
 
     private func isLocationInRange(_ flow: SignFlowModel) -> Bool {
@@ -452,13 +468,14 @@ struct FavoriteLocationPicker: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    var actionName: String = "签到"
     var onSelect: (StoredLocation) -> Void
 
     var body: some View {
         NavigationStack {
             List {
                 if app.favoriteLocations.isEmpty {
-                    Text("还没有收藏的签到位置")
+                    Text("还没有收藏的\(actionName)位置")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(app.favoriteLocations) { location in

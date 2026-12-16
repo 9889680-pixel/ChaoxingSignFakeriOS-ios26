@@ -14,6 +14,10 @@ struct PasswordSignView: View {
     @State private var locationService = LocationService()
     @State private var useCurrentLocation = false
 
+    private var actionName: String {
+        destination.actionName
+    }
+
     private var passwordLength: Int {
         max(flow?.signInfo.intValue("numberCount", 4) ?? 4, 1)
     }
@@ -24,7 +28,7 @@ struct PasswordSignView: View {
                 if let flow {
                     content(flow)
                 } else {
-                    LoadingStateView(text: "正在获取签到信息")
+                    LoadingStateView(text: "正在获取\(actionName)信息")
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
@@ -32,7 +36,7 @@ struct PasswordSignView: View {
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
-        .navigationTitle("签到码签到")
+        .navigationTitle("签到码\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if flow == nil {
@@ -53,6 +57,9 @@ struct PasswordSignView: View {
                 address: locationService.currentAddress
             )
         }
+        .onDisappear {
+            locationService.stop()
+        }
         .sheet(isPresented: $showAccountSheet) {
             if let flow {
                 AccountSelectorSheet(
@@ -60,21 +67,22 @@ struct PasswordSignView: View {
                     selection: Binding(
                         get: { flow.selection },
                         set: { flow.selection = $0 }
-                    )
+                    ),
+                    actionName: actionName
                 )
             }
         }
         .sheet(isPresented: $showFaceSheet) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts) { choices in
+                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
                 }
             }
         }
         .sheet(item: captchaBinding) { prompt in
-            CaptchaSheet(prompt: prompt) { resolution in
-                flow?.session?.resolveCaptcha(resolution)
-            }
+                CaptchaSheet(prompt: prompt, actionName: actionName) { resolution in
+                    flow?.session?.resolveCaptcha(resolution)
+                }
         }
     }
 
@@ -95,14 +103,14 @@ struct PasswordSignView: View {
             SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
         }
         if flow.isLoading {
-            LoadingStateView(text: "正在签到预检").card()
+            LoadingStateView(text: "正在\(actionName)预检").card()
         } else if let error = flow.errorMessage {
             errorCard(error)
         } else if flow.status != .ready {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() },
+                onSignForOthers: flow.hasSelectableOtherAccounts ? { flow.allowSignForOthers() } : nil,
                 isSignOut: destination.isSignOut,
                 attendance: flow.attendance
             ).card()
@@ -151,7 +159,8 @@ struct PasswordSignView: View {
                     get: { flow.selection },
                     set: { flow.selection = $0 }
                 ),
-                showSheet: $showAccountSheet
+                showSheet: $showAccountSheet,
+                actionName: actionName
             )
 
             FaceSummaryCard(
@@ -164,9 +173,13 @@ struct PasswordSignView: View {
             SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
 
             SignPrimaryAction(
-                title: "为 \(flow.selection.count) 个账号签到",
-                isEnabled: code.count == passwordLength && !flow.selection.isEmpty,
-                isLoading: flow.session?.isSigning ?? false
+                title: primaryActionTitle(flow),
+                isEnabled: code.count == passwordLength
+                    && !flow.selection.isEmpty
+                    && isLocationReady(flow)
+                    && flow.session?.allSucceeded != true,
+                isLoading: flow.session?.isSigning ?? false,
+                actionName: actionName
             ) {
                 start(flow)
             }
@@ -254,7 +267,7 @@ struct PasswordSignView: View {
                     code = ""
                 }
             } catch {
-                verifyMessage = app.message(for: error)
+                verifyMessage = app.message(for: error, isSignOut: destination.isSignOut)
             }
             isVerifying = false
         }
@@ -288,10 +301,28 @@ struct PasswordSignView: View {
             showFaceSheet = true
             return
         }
+        if flow.signInfo.intValue("ifopenAddress") == 1, useCurrentLocation, flow.location == nil {
+            app.toast = ToastMessage(text: "正在获取当前位置，请稍候", isError: false)
+            return
+        }
         let location = useCurrentLocation ? flow.location : nil
-        flow.startSign { account, client in
+        flow.startOrResumeSign { account, client in
             let faceID = try await flow.faceObjectID(for: account, client: client)
             return SignPayload(location: location, faceObjectID: faceID, code: code)
         }
+    }
+
+    private func isLocationReady(_ flow: SignFlowModel) -> Bool {
+        flow.signInfo.intValue("ifopenAddress") != 1 || !useCurrentLocation || flow.location != nil
+    }
+
+    private func primaryActionTitle(_ flow: SignFlowModel) -> String {
+        if flow.session?.allSucceeded == true { return "全部账号已\(actionName)" }
+        if flow.selection.isEmpty { return "请选择\(actionName)账号" }
+        if flow.signInfo.intValue("ifopenAddress") == 1, useCurrentLocation, flow.location == nil {
+            return "正在获取当前位置"
+        }
+        if let session = flow.session, !session.rows.isEmpty { return "继续剩余账号\(actionName)" }
+        return "为 \(flow.selection.count) 个账号\(actionName)"
     }
 }

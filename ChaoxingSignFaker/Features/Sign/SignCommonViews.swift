@@ -16,7 +16,7 @@ struct SignScreenHeader: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(destination.kind.title)
+                    Text(fallbackTitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -31,7 +31,13 @@ struct SignScreenHeader: View {
     }
 
     private var title: String {
-        destination.courseName ?? destination.kind.title
+        destination.courseName ?? fallbackTitle
+    }
+
+    private var fallbackTitle: String {
+        destination.isSignOut
+            ? destination.kind.title.replacingOccurrences(of: "签到", with: "签退")
+            : destination.kind.title
     }
 
     private var color: Color {
@@ -160,11 +166,12 @@ struct SignAccountsSection: View {
     let accounts: [AccountChoice]
     @Binding var selection: Set<String>
     @Binding var showSheet: Bool
+    var actionName: String = "签到"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                SectionHeader(title: "签到账号", subtitle: "已选择 \(selection.count) 个账号")
+                SectionHeader(title: "\(actionName)账号", subtitle: "已选择 \(selection.count) 个账号")
                 Button("管理") { showSheet = true }
                     .font(.footnote.weight(.semibold))
             }
@@ -179,6 +186,10 @@ struct FaceSummaryCard: View {
     let choices: [String: FaceChoice]
     let onTap: () -> Void
 
+    private var selectedChoiceCount: Int {
+        accounts.filter { choices[$0.id] != nil }.count
+    }
+
     var body: some View {
         if isRequired {
             Button(action: onTap) {
@@ -188,7 +199,7 @@ struct FaceSummaryCard: View {
                         Text("人脸识别")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
-                        Text("已为 \(choices.count)/\(accounts.count) 个账号选择照片")
+                        Text("已为 \(selectedChoiceCount)/\(accounts.count) 个账号选择照片")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -208,13 +219,14 @@ struct SignPrimaryAction: View {
     let title: String
     let isEnabled: Bool
     let isLoading: Bool
+    var actionName: String = "签到"
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if isLoading { ProgressView().tint(.white) }
-                Text(isLoading ? "签到中" : title)
+                Text(isLoading ? "\(actionName)中" : title)
             }
         }
         .buttonStyle(PrimaryButtonStyle(isEnabled: isEnabled && !isLoading))

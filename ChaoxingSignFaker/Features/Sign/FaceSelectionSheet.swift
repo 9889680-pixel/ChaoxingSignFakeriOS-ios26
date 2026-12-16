@@ -9,6 +9,7 @@ enum FaceChoice {
 
 struct FaceSelectionSheet: View {
     let accounts: [AccountChoice]
+    var actionName: String = "签到"
     let onConfirm: ([String: FaceChoice]) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -18,7 +19,7 @@ struct FaceSelectionSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    Text("本次签到需要人脸识别。请为每个账号选择一张人脸照片，已保存的照片可直接复用。")
+                    Text("本次\(actionName)需要人脸识别。请为每个账号选择一张人脸照片，已保存的照片可直接复用。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -27,6 +28,7 @@ struct FaceSelectionSheet: View {
                     ForEach(accounts) { account in
                         FaceChoiceRow(
                             account: account,
+                            actionName: actionName,
                             faces: app.faces(for: account.isSelf ? (app.client?.phoneNumber ?? account.id) : account.id),
                             choice: Binding(
                                 get: { choices[account.id] },
@@ -53,7 +55,7 @@ struct FaceSelectionSheet: View {
                     Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("开始签到") {
+                    Button("开始\(actionName)") {
                         onConfirm(choices)
                         dismiss()
                     }
@@ -66,6 +68,7 @@ struct FaceSelectionSheet: View {
 
 struct FaceChoiceRow: View {
     let account: AccountChoice
+    var actionName: String = "签到"
     let faces: [FaceImage]
     @Binding var choice: FaceChoice?
     @State private var pickerItem: PhotosPickerItem?
@@ -141,7 +144,7 @@ struct FaceChoiceRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("已选择新照片")
                             .font(.caption.weight(.semibold))
-                        Text("签到前会自动上传")
+                        Text("\(actionName)前会自动上传")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

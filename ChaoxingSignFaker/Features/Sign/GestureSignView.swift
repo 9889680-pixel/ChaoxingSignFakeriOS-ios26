@@ -19,13 +19,17 @@ struct GestureSignView: View {
     @State private var manualCode = ""
     @FocusState private var isManualCodeFocused: Bool
 
+    private var actionName: String {
+        destination.actionName
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 if let flow {
                     content(flow)
                 } else {
-                    LoadingStateView(text: "正在获取手势签到信息")
+                    LoadingStateView(text: "正在获取手势\(actionName)信息")
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
@@ -34,7 +38,7 @@ struct GestureSignView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Color.appPage)
-        .navigationTitle("手势签到")
+        .navigationTitle("手势\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -61,25 +65,29 @@ struct GestureSignView: View {
                 address: locationService.currentAddress
             )
         }
+        .onDisappear {
+            locationService.stop()
+        }
         .sheet(isPresented: $showAccountSheet) {
             if let flow {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
-                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 })
+                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
+                    actionName: actionName
                 )
             }
         }
         .sheet(isPresented: $showFaceSheet) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts) { choices in
+                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
                 }
             }
         }
         .sheet(item: captchaBinding) { prompt in
-            CaptchaSheet(prompt: prompt) { resolution in
-                flow?.session?.resolveCaptcha(resolution)
-            }
+                CaptchaSheet(prompt: prompt, actionName: actionName) { resolution in
+                    flow?.session?.resolveCaptcha(resolution)
+                }
         }
     }
 
@@ -100,7 +108,7 @@ struct GestureSignView: View {
             SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
         }
         if flow.isLoading {
-            LoadingStateView(text: "正在签到预检").card()
+            LoadingStateView(text: "正在\(actionName)预检").card()
         } else if let error = flow.errorMessage {
             VStack(spacing: 10) {
                 Text(error)
@@ -115,7 +123,7 @@ struct GestureSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() },
+                onSignForOthers: flow.hasSelectableOtherAccounts ? { flow.allowSignForOthers() } : nil,
                 isSignOut: destination.isSignOut,
                 attendance: flow.attendance
             ).card()
@@ -176,6 +184,7 @@ struct GestureSignView: View {
                             isManualCodeFocused = false
                             let digits = manualCode.filter { $0 >= "1" && $0 <= "9" }
                             gestureCode = String(digits.prefix(9))
+                            patternPath = []
                             message = gestureCode.isEmpty ? "请输入 1-9 的数字" : "已使用输入的手势"
                             isError = gestureCode.isEmpty
                         }
@@ -188,7 +197,7 @@ struct GestureSignView: View {
                 }
 
                 if destination.isOldSignVersion {
-                    Button("绕过手势直接签到") {
+                    Button("绕过手势直接\(actionName)") {
                         gestureCode = ""
                         message = "已选择绕过手势"
                         isError = false
@@ -220,7 +229,8 @@ struct GestureSignView: View {
             SignAccountsSection(
                 accounts: flow.accounts,
                 selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
-                showSheet: $showAccountSheet
+                showSheet: $showAccountSheet,
+                actionName: actionName
             )
 
             FaceSummaryCard(
@@ -233,9 +243,13 @@ struct GestureSignView: View {
             SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
 
             SignPrimaryAction(
-                title: "为 \(flow.selection.count) 个账号签到",
-                isEnabled: !gestureCode.isEmpty && !flow.selection.isEmpty,
-                isLoading: flow.session?.isSigning ?? false
+                title: primaryActionTitle(flow),
+                isEnabled: !gestureCode.isEmpty
+                    && !flow.selection.isEmpty
+                    && isLocationReady(flow)
+                    && flow.session?.allSucceeded != true,
+                isLoading: flow.session?.isSigning ?? false,
+                actionName: actionName
             ) {
                 start(flow)
             }
@@ -252,6 +266,7 @@ struct GestureSignView: View {
                 let valid = try await flow.signer?.checkGestureCode(code) ?? false
                 if valid {
                     gestureCode = code
+                    patternPath = []
                     message = "手势验证成功"
                     isError = false
                 } else {
@@ -263,7 +278,7 @@ struct GestureSignView: View {
                 }
             } catch {
                 isError = true
-                message = app.message(for: error)
+                message = app.message(for: error, isSignOut: destination.isSignOut)
                 gestureCode = ""
             }
             isChecking = false
@@ -287,7 +302,7 @@ struct GestureSignView: View {
                 isError = false
             } catch {
                 isError = true
-                message = app.message(for: error)
+                message = app.message(for: error, isSignOut: destination.isSignOut)
             }
             isChecking = false
         }
@@ -298,10 +313,28 @@ struct GestureSignView: View {
             showFaceSheet = true
             return
         }
+        if flow.signInfo.intValue("ifopenAddress") == 1, useCurrentLocation, flow.location == nil {
+            app.toast = ToastMessage(text: "正在获取当前位置，请稍候", isError: false)
+            return
+        }
         let location = useCurrentLocation ? flow.location : nil
-        flow.startSign { account, client in
+        flow.startOrResumeSign { account, client in
             let faceID = try await flow.faceObjectID(for: account, client: client)
             return SignPayload(location: location, faceObjectID: faceID, code: gestureCode)
         }
+    }
+
+    private func isLocationReady(_ flow: SignFlowModel) -> Bool {
+        flow.signInfo.intValue("ifopenAddress") != 1 || !useCurrentLocation || flow.location != nil
+    }
+
+    private func primaryActionTitle(_ flow: SignFlowModel) -> String {
+        if flow.session?.allSucceeded == true { return "全部账号已\(actionName)" }
+        if flow.selection.isEmpty { return "请选择\(actionName)账号" }
+        if flow.signInfo.intValue("ifopenAddress") == 1, useCurrentLocation, flow.location == nil {
+            return "正在获取当前位置"
+        }
+        if let session = flow.session, !session.rows.isEmpty { return "继续剩余账号\(actionName)" }
+        return "为 \(flow.selection.count) 个账号\(actionName)"
     }
 }

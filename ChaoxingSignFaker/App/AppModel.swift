@@ -891,9 +891,9 @@ final class AppModel {
         Persistence.save(diskData)
     }
 
-    func message(for error: Error) -> String {
+    func message(for error: Error, isSignOut: Bool = false) -> String {
         if let appError = error as? AppError {
-            return appError.errorDescription ?? appError.localizedDescription
+            return appError.message(isSignOut: isSignOut)
         }
         return error.localizedDescription
     }

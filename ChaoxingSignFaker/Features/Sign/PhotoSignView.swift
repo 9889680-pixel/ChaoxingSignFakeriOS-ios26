@@ -6,8 +6,8 @@ struct PhotoSignView: View {
     let destination: SignDestination
 
     private enum Mode: String, CaseIterable {
-        case click = "点击签到"
-        case photo = "拍照签到"
+        case click
+        case photo
     }
 
     @Environment(AppModel.self) private var app
@@ -21,13 +21,17 @@ struct PhotoSignView: View {
     @State private var showAccountSheet = false
     @State private var showFaceSheet = false
 
+    private var actionName: String {
+        destination.actionName
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 if let flow {
                     content(flow)
                 } else {
-                    LoadingStateView(text: "正在获取拍照签到信息")
+                    LoadingStateView(text: "正在获取拍照\(actionName)信息")
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
@@ -35,37 +39,36 @@ struct PhotoSignView: View {
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
-        .navigationTitle("拍照签到")
+        .navigationTitle("拍照\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if flow == nil {
                 let model = SignFlowModel(app: app, destination: destination)
                 flow = model
                 await model.load()
-                if model.signInfo.intValue("ifphoto") == 1 {
-                    mode = .photo
-                }
+                syncMode(with: model)
             }
         }
         .sheet(isPresented: $showAccountSheet) {
             if let flow {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
-                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 })
+                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
+                    actionName: actionName
                 )
             }
         }
         .sheet(isPresented: $showFaceSheet) {
             if let flow {
-                FaceSelectionSheet(accounts: flow.selectedAccounts) { choices in
+                FaceSelectionSheet(accounts: flow.selectedAccounts, actionName: actionName) { choices in
                     flow.faceChoices.merge(choices) { _, new in new }
                 }
             }
         }
         .sheet(item: captchaBinding) { prompt in
-            CaptchaSheet(prompt: prompt) { resolution in
-                flow?.session?.resolveCaptcha(resolution)
-            }
+                CaptchaSheet(prompt: prompt, actionName: actionName) { resolution in
+                    flow?.session?.resolveCaptcha(resolution)
+                }
         }
     }
 
@@ -86,13 +89,18 @@ struct PhotoSignView: View {
             SignOutBanner(info: signOut, onOpen: { flow.openRedirect(activeId: $0) })
         }
         if flow.isLoading {
-            LoadingStateView(text: "正在签到预检").card()
+            LoadingStateView(text: "正在\(actionName)预检").card()
         } else if let error = flow.errorMessage {
             VStack(spacing: 10) {
                 Text(error)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("重新加载") { Task { await flow.load() } }
+                Button("重新加载") {
+                    Task {
+                        await flow.load()
+                        syncMode(with: flow)
+                    }
+                }
                     .buttonStyle(SecondaryButtonStyle())
                     .frame(maxWidth: 180)
             }
@@ -101,27 +109,27 @@ struct PhotoSignView: View {
             SignNotReadyView(
                 status: flow.status,
                 onBack: { dismiss() },
-                onSignForOthers: { flow.allowSignForOthers() },
+                onSignForOthers: flow.hasSelectableOtherAccounts ? { flow.allowSignForOthers() } : nil,
                 isSignOut: destination.isSignOut,
                 attendance: flow.attendance
             ).card()
         } else {
             if flow.signInfo.intValue("ifphoto") != 1 {
-                Picker("签到方式", selection: $mode) {
+                Picker("\(actionName)方式", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { item in
-                        Text(item.rawValue).tag(item)
+                        Text(modeTitle(item)).tag(item)
                     }
                 }
                 .pickerStyle(.segmented)
             }
 
-            if mode == .photo {
+            if isPhotoMode(flow) {
                 photoCard
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("点击签到", systemImage: "hand.tap")
+                    Label("点击\(actionName)", systemImage: "hand.tap")
                         .font(.subheadline.weight(.semibold))
-                    Text("无需上传照片，直接提交签到。若老师要求拍照，服务端会返回错误。")
+                    Text("无需上传照片，直接提交\(actionName)。若老师要求拍照，服务端会返回错误。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -131,7 +139,8 @@ struct PhotoSignView: View {
             SignAccountsSection(
                 accounts: flow.accounts,
                 selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
-                showSheet: $showAccountSheet
+                showSheet: $showAccountSheet,
+                actionName: actionName
             )
 
             FaceSummaryCard(
@@ -144,9 +153,10 @@ struct PhotoSignView: View {
             SignProgressView(rows: flow.session?.rows ?? [], onRetry: { id in flow.session?.retry(accountID: id) })
 
             SignPrimaryAction(
-                title: "为 \(flow.selection.count) 个账号签到",
-                isEnabled: (mode == .click || uploadData != nil) && !flow.selection.isEmpty,
-                isLoading: flow.session?.isSigning ?? false
+                title: primaryActionTitle(flow),
+                isEnabled: canSubmit(flow),
+                isLoading: flow.session?.isSigning ?? false,
+                actionName: actionName
             ) {
                 start(flow)
             }
@@ -156,7 +166,7 @@ struct PhotoSignView: View {
     private var photoCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("签到照片")
+                Text("\(actionName)照片")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
@@ -216,7 +226,10 @@ struct PhotoSignView: View {
                 }
             } catch {
                 await MainActor.run {
-                    app.toast = ToastMessage(text: app.message(for: error), isError: true)
+                    app.toast = ToastMessage(
+                        text: app.message(for: error, isSignOut: destination.isSignOut),
+                        isError: true
+                    )
                     isProcessing = false
                 }
             }
@@ -224,14 +237,14 @@ struct PhotoSignView: View {
     }
 
     private func start(_ flow: SignFlowModel) {
-        if mode == .photo, uploadData == nil { return }
+        let isPhoto = isPhotoMode(flow)
+        if isPhoto, uploadData == nil { return }
         if flow.needsFaceSelection {
             showFaceSheet = true
             return
         }
-        let isPhoto = mode == .photo
         let data = uploadData
-        flow.startSign { account, client in
+        flow.startOrResumeSign { account, client in
             var objectID: String?
             if isPhoto, let data {
                 objectID = try await CloudService.upload(client: client, imageData: data)
@@ -239,5 +252,33 @@ struct PhotoSignView: View {
             let faceID = try await flow.faceObjectID(for: account, client: client)
             return SignPayload(faceObjectID: faceID, photoObjectID: objectID)
         }
+    }
+
+    private func syncMode(with flow: SignFlowModel) {
+        if flow.signInfo.intValue("ifphoto") == 1 {
+            mode = .photo
+        }
+    }
+
+    private func modeTitle(_ mode: Mode) -> String {
+        (mode == .click ? "点击" : "拍照") + actionName
+    }
+
+    private func primaryActionTitle(_ flow: SignFlowModel) -> String {
+        if flow.session?.allSucceeded == true { return "全部账号已\(actionName)" }
+        if flow.selection.isEmpty { return "请选择\(actionName)账号" }
+        if let session = flow.session, !session.rows.isEmpty { return "继续剩余账号\(actionName)" }
+        return "为 \(flow.selection.count) 个账号\(actionName)"
+    }
+
+    private func canSubmit(_ flow: SignFlowModel) -> Bool {
+        let canSubmitPhoto = isPhotoMode(flow) ? uploadData != nil : true
+        return canSubmitPhoto
+            && !flow.selection.isEmpty
+            && flow.session?.allSucceeded != true
+    }
+
+    private func isPhotoMode(_ flow: SignFlowModel) -> Bool {
+        mode == .photo || flow.signInfo.intValue("ifphoto") == 1
     }
 }

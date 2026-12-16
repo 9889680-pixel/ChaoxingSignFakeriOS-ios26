@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CaptchaSheet: View {
     let prompt: CaptchaPrompt
+    var actionName: String = "签到"
     let onResolve: (CaptchaResolution?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -15,8 +16,13 @@ struct CaptchaSheet: View {
     @State private var didResolve = false
     @State private var isRefreshing = false
 
-    init(prompt: CaptchaPrompt, onResolve: @escaping (CaptchaResolution?) -> Void) {
+    init(
+        prompt: CaptchaPrompt,
+        actionName: String = "签到",
+        onResolve: @escaping (CaptchaResolution?) -> Void
+    ) {
         self.prompt = prompt
+        self.actionName = actionName
         self.onResolve = onResolve
         _data = State(initialValue: prompt.data)
     }
@@ -114,7 +120,7 @@ struct CaptchaSheet: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(isRefreshing || isChecking)
 
-                    Text("验证码仅用于完成本次签到，不会上传到任何第三方。当前版本未内置自动识别模型，请手动完成。")
+                    Text("验证码仅用于完成本次\(actionName)，不会上传到任何第三方。当前版本未内置自动识别模型，请手动完成。")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .multilineTextAlignment(.center)
