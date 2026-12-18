@@ -323,6 +323,9 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
 struct QRScannerScreen: View {
     var onCode: (String) -> Void
     var onFailure: ((String) -> Void)?
+    var accounts: [AccountChoice] = []
+    var selectedAccountIDs: Binding<Set<String>>? = nil
+    var accountActionName: String = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var failureMessage: String?
@@ -336,9 +339,24 @@ struct QRScannerScreen: View {
     @State private var showsZoomHUD = false
     @State private var zoomHUDTask: Task<Void, Never>?
     @State private var cameraRetryToken = UUID()
+    @State private var showAccountSheet = false
 
     private var isInputBusy: Bool {
-        showManual || showPhotoPicker || isRecognizingImage || showCodeSelection
+        showManual || showPhotoPicker || isRecognizingImage || showCodeSelection || showAccountSheet
+    }
+
+    private var selectableAccounts: [AccountChoice] {
+        accounts.filter { !$0.isObsolete }
+    }
+
+    private var selectedAccountCount: Int {
+        guard let selectedAccountIDs else { return 0 }
+        let selected = selectedAccountIDs.wrappedValue
+        return selectableAccounts.filter { selected.contains($0.id) }.count
+    }
+
+    private var accountSelectionAccessibilityLabel: String {
+        accountActionName.isEmpty ? "选择账号" : "选择\(accountActionName)账号"
     }
 
     var body: some View {
@@ -373,6 +391,27 @@ struct QRScannerScreen: View {
                             .clipShape(Circle())
                     }
                     .accessibilityLabel("关闭扫码")
+                    if let selectedAccountIDs {
+                        Button {
+                            showAccountSheet = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "person.2.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text("账号 \(selectedAccountCount)/\(selectableAccounts.count)")
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .frame(height: 38)
+                            .background(.black.opacity(0.45))
+                            .clipShape(Capsule())
+                        }
+                        .disabled(isRecognizingImage || showCodeSelection)
+                        .accessibilityLabel(accountSelectionAccessibilityLabel)
+                    }
                     Spacer()
                     if controls.isTorchAvailable {
                         Button {
@@ -414,6 +453,15 @@ struct QRScannerScreen: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
+                .sheet(isPresented: $showAccountSheet) {
+                    if let selectedAccountIDs {
+                        AccountSelectorSheet(
+                            accounts: accounts,
+                            selection: selectedAccountIDs,
+                            actionName: accountActionName
+                        )
+                    }
+                }
 
                 Spacer()
 

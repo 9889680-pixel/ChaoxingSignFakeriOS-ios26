@@ -4,8 +4,17 @@ struct SignAccountList: View {
     let accounts: [AccountChoice]
     @Binding var selection: Set<String>
     var isEditable: Bool = true
+    var showsCard: Bool = true
 
     var body: some View {
+        if showsCard {
+            listContent.card(padding: 6)
+        } else {
+            listContent
+        }
+    }
+
+    private var listContent: some View {
         VStack(spacing: 0) {
             ForEach(accounts) { account in
                 Button {
@@ -51,7 +60,6 @@ struct SignAccountList: View {
                 }
             }
         }
-        .card(padding: 6)
     }
 }
 
@@ -217,7 +225,7 @@ struct AccountSelectorSheet: View {
                     .padding()
             }
             .background(Color.appPage)
-            .navigationTitle("选择\(actionName)账号")
+            .navigationTitle(actionName.isEmpty ? "选择账号" : "选择\(actionName)账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

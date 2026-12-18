@@ -214,6 +214,11 @@ final class SignFlowModel {
         selection = Set(accounts.filter { !$0.isObsolete }.map(\.id))
     }
 
+    func applySelection(_ ids: Set<String>) {
+        let selectable = Set(accounts.filter { !$0.isObsolete }.map(\.id))
+        selection = ids.intersection(selectable)
+    }
+
     func allowSignForOthers() {
         let otherAccounts = accounts.filter { !$0.isSelf && !$0.isObsolete }
         guard !otherAccounts.isEmpty else { return }

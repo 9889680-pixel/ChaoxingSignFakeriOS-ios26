@@ -46,6 +46,8 @@ struct QRCodeSignView: View {
     @State private var preparationTask: Task<Void, Never>?
     @State private var freshScanTask: Task<Void, Never>?
     @State private var pendingContinuousAfterFace = false
+    @State private var preselectedAccountIDs: Set<String> = []
+    @State private var hasInitializedPreselection = false
 
     private var actionName: String {
         (activeDestination ?? destination)?.actionName ?? "签到"
@@ -57,6 +59,36 @@ struct QRCodeSignView: View {
 
     private var hasSelectableOtherAccounts: Bool {
         app.accountChoices().contains { !$0.isSelf && !$0.isObsolete }
+    }
+
+    private var selectionActionName: String {
+        (activeDestination ?? destination)?.actionName ?? ""
+    }
+
+    private var preselectionAccounts: [AccountChoice] {
+        if let flow {
+            return flow.accounts
+        }
+        return app.accountChoices().filter { !pendingForOthers || !$0.isSelf }
+    }
+
+    private var preselectionTitle: String {
+        selectionActionName.isEmpty ? "选择账号" : "选择\(selectionActionName)账号"
+    }
+
+    private var selectedPreselectionCount: Int {
+        let selected = preselectedAccountIDs
+        return preselectionAccounts.filter { !$0.isObsolete && selected.contains($0.id) }.count
+    }
+
+    private var selectablePreselectionCount: Int {
+        preselectionAccounts.filter { !$0.isObsolete }.count
+    }
+
+    private var scannerAccountSelection: Binding<Set<String>>? {
+        guard flow?.session?.rows.isEmpty != false,
+              selectablePreselectionCount > 0 else { return nil }
+        return $preselectedAccountIDs
     }
 
     private var isInputBusy: Bool {
@@ -76,6 +108,7 @@ struct QRCodeSignView: View {
         .navigationTitle("二维码\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            initializePreselectionIfNeeded()
             await runPreflight()
             flow?.ensureActivityRefresh()
             if let flow, flow.signInfo.intValue("ifopenAddress") == 1 {
@@ -161,15 +194,21 @@ struct QRCodeSignView: View {
                 waitingForContinuousCode = false
             }
         }) {
-            QRScannerScreen(onCode: handleScannedCode, onFailure: { message in
-                errorMessage = message
-            })
+            QRScannerScreen(
+                onCode: handleScannedCode,
+                onFailure: { message in
+                    errorMessage = message
+                },
+                accounts: preselectionAccounts,
+                selectedAccountIDs: scannerAccountSelection,
+                accountActionName: selectionActionName
+            )
         }
         .sheet(isPresented: $showAccountSheet) {
             if let flow {
                 AccountSelectorSheet(
                     accounts: flow.accounts,
-                    selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
+                    selection: selectionBinding(for: flow),
                     actionName: actionName,
                     isEditable: flow.session?.rows.isEmpty ?? true
                 )
@@ -442,6 +481,32 @@ struct QRCodeSignView: View {
         pendingContinuous = false
         waitingForContinuousCode = false
         errorMessage = nil
+        hasInitializedPreselection = true
+        preselectedAccountIDs = Set(
+            app.accountChoices()
+                .filter { !$0.isSelf && !$0.isObsolete }
+                .map(\.id)
+        )
+    }
+
+    private func initializePreselectionIfNeeded() {
+        guard !hasInitializedPreselection else { return }
+        hasInitializedPreselection = true
+        preselectedAccountIDs = Set(
+            app.accountChoices()
+                .filter { !$0.isObsolete }
+                .map(\.id)
+        )
+    }
+
+    private func selectionBinding(for flow: SignFlowModel) -> Binding<Set<String>> {
+        Binding(
+            get: { flow.selection },
+            set: { newValue in
+                flow.selection = newValue
+                preselectedAccountIDs = newValue
+            }
+        )
     }
 
     private var captchaBinding: Binding<CaptchaPrompt?> {
@@ -463,7 +528,7 @@ struct QRCodeSignView: View {
             }
             Text("扫描老师展示的\(actionName)二维码")
                 .font(.system(.headline, design: .rounded))
-            Text("普通扫码会直接进入批量\(actionName)。连续扫码模式会保持取景，老师刷新二维码后自动继续为剩余账号\(actionName)。")
+            Text("普通扫码可在扫码页顶部选择账号，连续扫码模式可在下方列表选择账号；默认全选，可按需取消。扫描后按已选账号批量\(actionName)。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -499,7 +564,7 @@ struct QRCodeSignView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.appTeal)
             }
-            Text("扫描第一张有效二维码后会自动开始批量\(actionName)，并保持取景直到退出或活动结束。")
+            Text("选择要\(actionName)的账号，扫描第一张有效二维码后会自动为已选账号开始批量\(actionName)，并保持取景直到退出或活动结束。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -516,10 +581,22 @@ struct QRCodeSignView: View {
             .frame(height: 260)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             QRScannerControlsBar(controls: scannerController)
-            Text(continuousAccountPreview)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(preselectionTitle)
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("已选 \(selectedPreselectionCount)/\(selectablePreselectionCount)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                SignAccountList(
+                    accounts: preselectionAccounts,
+                    selection: $preselectedAccountIDs,
+                    showsCard: false
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if isRecognizingImage {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -565,14 +642,6 @@ struct QRCodeSignView: View {
         .card(padding: 12)
     }
 
-    private var continuousAccountPreview: String {
-        let accounts = app.accountChoices().filter { !$0.isObsolete && (!pendingForOthers || !$0.isSelf) }
-        if accounts.isEmpty { return "暂无可\(actionName)账号" }
-        let names = accounts.prefix(3).map { $0.name.isEmpty ? $0.maskedPhone : $0.name }
-        let suffix = accounts.count > 3 ? " 等 \(accounts.count) 个账号" : ""
-        return "将批量\(actionName)：" + names.joined(separator: "、") + suffix
-    }
-
     @ViewBuilder
     private func content(_ flow: SignFlowModel, destination: SignDestination) -> some View {
         SignScreenHeader(destination: destination, subtitle: "二维码\(actionName)")
@@ -611,6 +680,8 @@ struct QRCodeSignView: View {
                 onBack: { dismiss() },
                 onSignForOthers: flow.hasSelectableOtherAccounts ? {
                     flow.allowSignForOthers()
+                    flow.applySelection(preselectedAccountIDs)
+                    preselectedAccountIDs = flow.selection
                     if let destination = activeDestination {
                         beginSigningIfPossible(flow, destination: destination)
                     }
@@ -621,9 +692,7 @@ struct QRCodeSignView: View {
         } else {
             if currentAlreadySigned {
                 Label(
-                    flow.selection.isEmpty
-                        ? "当前账号已\(actionName)，且没有可代签的其他账号"
-                        : "当前账号已\(actionName)，已自动选择其他代签账号",
+                    currentSignedMessage(flow),
                     systemImage: "info.circle"
                 )
                 .font(.caption)
@@ -661,7 +730,7 @@ struct QRCodeSignView: View {
 
             SignAccountsSection(
                 accounts: flow.accounts,
-                selection: Binding(get: { flow.selection }, set: { flow.selection = $0 }),
+                selection: selectionBinding(for: flow),
                 showSheet: $showAccountSheet,
                 actionName: actionName,
                 isEditable: flow.session?.rows.isEmpty ?? true
@@ -748,6 +817,17 @@ struct QRCodeSignView: View {
         if flow.signInfo.intValue("ifopenAddress") == 1, flow.location == nil { return "正在获取当前位置" }
         if let session = flow.session, !session.rows.isEmpty { return "继续剩余账号\(actionName)" }
         return "为 \(flow.selection.count) 个账号\(actionName)"
+    }
+
+    private func currentSignedMessage(_ flow: SignFlowModel) -> String {
+        let signed = flow.isSignOut ? "已签退" : "已签到"
+        if !flow.hasSelectableOtherAccounts {
+            return "当前账号\(signed)，且没有可代签的其他账号"
+        }
+        if flow.selection.isEmpty {
+            return "当前账号\(signed)，可选择其他账号\(actionName)"
+        }
+        return "当前账号\(signed)，将为已选的其他账号\(actionName)"
     }
 
     private var liveScannerCard: some View {
@@ -963,6 +1043,8 @@ struct QRCodeSignView: View {
     }
 
     private func prepare(_ parsed: QRCodePayload) async {
+        initializePreselectionIfNeeded()
+        let selectedBeforeScan = preselectedAccountIDs
         let shouldContinue = pendingContinuous
         awaitingContinuousStart = false
         let shouldContinueForOthers = pendingForOthers
@@ -1031,8 +1113,10 @@ struct QRCodeSignView: View {
                 currentAlreadySigned = true
             } else if shouldContinueForOthers {
                 model.allowSignForOthers()
-            } else if model.status == .ready {
-                model.selectAllAccounts()
+            }
+            if model.status == .ready {
+                model.applySelection(selectedBeforeScan)
+                preselectedAccountIDs = model.selection
             }
             isPreparing = false
             if shouldContinue {
@@ -1104,6 +1188,9 @@ struct QRCodeSignView: View {
 
     private func openFreshScanner() {
         guard !coordinator.isScanning, !isLiveScanning, let payload, activeDestination != nil else { return }
+        if let flow, flow.session?.rows.isEmpty ?? true {
+            preselectedAccountIDs = flow.selection
+        }
         if let holder = coordinator.holder {
             holder.payload = payload
         } else {
@@ -1121,6 +1208,8 @@ struct QRCodeSignView: View {
             if flow.session?.isSigning == true { return }
             flow.session?.qrPayloadProvider = nil
             if flow.session?.rows.isEmpty ?? true {
+                flow.applySelection(preselectedAccountIDs)
+                preselectedAccountIDs = flow.selection
                 beginSigningIfPossible(flow, destination: destination)
             } else {
                 flow.session?.resumeUnfinished()
