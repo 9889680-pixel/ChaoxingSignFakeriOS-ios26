@@ -21,6 +21,17 @@ enum UpdateService {
     private static let releasesURL = URL(string: "https://github.com/whohhnb/ChaoxingSignFakeriOS/releases.atom")!
 
     static func latestStableRelease() async throws -> AppRelease {
+        do {
+            return try await latestReleaseFromFeed()
+        } catch {
+            if let release = try? await latestReleaseFromAPI() {
+                return release
+            }
+            throw error
+        }
+    }
+
+    private static func latestReleaseFromFeed() async throws -> AppRelease {
         var components = URLComponents(url: releasesURL, resolvingAgainstBaseURL: false)
         components?.queryItems = [
             URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))
@@ -62,14 +73,7 @@ enum UpdateService {
         }) else {
             throw UpdateServiceError.noStableRelease
         }
-        let build: Int?
-        if let existingBuild = latest.build {
-            build = existingBuild
-        } else if compare(latest.version, AppInfo.version) == 0 {
-            build = await actionsBuildNumber(for: latest.tagName)
-        } else {
-            build = nil
-        }
+        let build = await resolvedBuild(version: latest.version, tagName: latest.tagName, build: latest.build)
         return AppRelease(
             tagName: latest.tagName,
             title: latest.title,
@@ -77,6 +81,50 @@ enum UpdateService {
             releasePageURL: latest.releasePageURL,
             build: build
         )
+    }
+
+    private static func latestReleaseFromAPI() async throws -> AppRelease {
+        var components = URLComponents(string: "https://api.github.com/repos/whohhnb/ChaoxingSignFakeriOS/releases/latest")
+        components?.queryItems = [
+            URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))
+        ]
+        guard let url = components?.url else { throw UpdateServiceError.invalidResponse }
+
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("ChaoxingSignFaker-iOS/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: configuration)
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tagName = json["tag_name"] as? String,
+              normalizedVersion(tagName) != nil,
+              let link = json["html_url"] as? String,
+              let releaseURL = URL(string: link) else {
+            throw UpdateServiceError.invalidResponse
+        }
+        let body = json["body"] as? String ?? ""
+        let build = await resolvedBuild(version: normalizedVersion(tagName) ?? tagName, tagName: tagName, build: buildNumber(from: body))
+        return AppRelease(
+            tagName: tagName,
+            title: json["name"] as? String ?? tagName,
+            notes: plainText(from: body),
+            releasePageURL: releaseURL,
+            build: build
+        )
+    }
+
+    private static func resolvedBuild(version: String, tagName: String, build: Int?) async -> Int? {
+        if let build { return build }
+        guard compare(version, AppInfo.version) == 0 else { return nil }
+        return await actionsBuildNumber(for: tagName)
     }
 
     static func isNewer(
