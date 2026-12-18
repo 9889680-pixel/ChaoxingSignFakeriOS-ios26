@@ -8,12 +8,22 @@ struct UpdateView: View {
 
     private var hasUpdate: Bool {
         guard let latestRelease else { return false }
-        return UpdateService.isNewer(latestRelease.version, than: AppInfo.version)
+        return UpdateService.isNewer(
+            latestRelease.version,
+            than: AppInfo.version,
+            candidateBuild: latestRelease.build,
+            currentBuild: Int(AppInfo.build)
+        )
     }
 
     private var isAheadOfLatest: Bool {
         guard let latestRelease else { return false }
-        return UpdateService.compare(AppInfo.version, latestRelease.version) > 0
+        return UpdateService.isAhead(
+            AppInfo.version,
+            of: latestRelease.version,
+            currentBuild: Int(AppInfo.build),
+            releaseBuild: latestRelease.build
+        )
     }
 
     var body: some View {
@@ -70,11 +80,11 @@ struct UpdateView: View {
 
     private func statusCard(_ release: AppRelease) -> some View {
         VStack(spacing: 12) {
-            Image(systemName: hasUpdate ? "arrow.down.circle.fill" : "checkmark.circle.fill")
+            Image(systemName: statusIcon)
                 .font(.system(size: 42))
-                .foregroundStyle(hasUpdate ? Color.appOrange : Color.appSuccess)
+                .foregroundStyle(statusColor)
             if hasUpdate {
-                Text("发现新版本 \(release.version)")
+                Text("发现新版本 \(releaseDisplayVersion(release))")
                     .font(.system(.headline, design: .rounded))
             } else if isAheadOfLatest {
                 Text("当前版本高于最新发布")
@@ -83,7 +93,11 @@ struct UpdateView: View {
                 Text("已是最新版本")
                     .font(.system(.headline, design: .rounded))
             }
-            Text(hasUpdate ? "当前 \(AppInfo.version)，最新版本 \(release.version)" : "最新 Release：\(release.tagName)")
+            Text(
+                hasUpdate
+                    ? "当前 \(AppInfo.version) (\(AppInfo.build))，最新 \(releaseDisplayVersion(release))"
+                    : "当前 \(AppInfo.version) (\(AppInfo.build))，最新 Release \(release.tagName)\(releaseBuildSuffix(release))"
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -91,6 +105,30 @@ struct UpdateView: View {
         .frame(maxWidth: .infinity)
         .padding(24)
         .card(padding: 0)
+    }
+
+    private var statusIcon: String {
+        if hasUpdate { return "arrow.down.circle.fill" }
+        if isAheadOfLatest { return "arrow.up.circle.fill" }
+        return "checkmark.circle.fill"
+    }
+
+    private var statusColor: Color {
+        if hasUpdate { return .appOrange }
+        if isAheadOfLatest { return .appWarning }
+        return .appSuccess
+    }
+
+    private func releaseDisplayVersion(_ release: AppRelease) -> String {
+        if let build = release.build {
+            return "\(release.version) (\(build))"
+        }
+        return release.version
+    }
+
+    private func releaseBuildSuffix(_ release: AppRelease) -> String {
+        guard let build = release.build else { return "" }
+        return " (\(build))"
     }
 
     private func releaseNotesCard(_ release: AppRelease) -> some View {

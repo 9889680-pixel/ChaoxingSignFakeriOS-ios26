@@ -5,6 +5,7 @@ struct AppRelease: Hashable, Identifiable {
     let title: String
     let notes: String
     let releasePageURL: URL
+    let build: Int?
 
     var id: String { tagName }
     var version: String { UpdateService.normalizedVersion(tagName) ?? tagName }
@@ -20,7 +21,11 @@ enum UpdateService {
     private static let releasesURL = URL(string: "https://github.com/whohhnb/ChaoxingSignFakeriOS/releases.atom")!
 
     static func latestStableRelease() async throws -> AppRelease {
-        var request = URLRequest(url: releasesURL)
+        var components = URLComponents(url: releasesURL, resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))
+        ]
+        var request = URLRequest(url: components?.url ?? releasesURL)
         request.setValue("application/atom+xml", forHTTPHeaderField: "Accept")
         request.setValue("ChaoxingSignFaker-iOS/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -38,23 +43,64 @@ enum UpdateService {
 
         let entries = try ReleaseFeedParser.parse(data)
         let releases = entries.compactMap { entry -> AppRelease? in
-            guard normalizedVersion(entry.title) != nil,
-                  let url = entry.link.flatMap(URL.init(string:)) else { return nil }
+            guard let link = entry.link,
+                  let tagName = tagName(from: link),
+                  normalizedVersion(tagName) != nil,
+                  let url = URL(string: link) else { return nil }
             return AppRelease(
-                tagName: entry.title,
+                tagName: tagName,
                 title: entry.title,
                 notes: plainText(from: entry.content),
-                releasePageURL: url
+                releasePageURL: url,
+                build: buildNumber(from: entry.content)
             )
         }
-        guard let latest = releases.max(by: { compare($0.version, $1.version) < 0 }) else {
+        guard let latest = releases.max(by: { lhs, rhs in
+            let versionOrder = compare(lhs.version, rhs.version)
+            if versionOrder != 0 { return versionOrder < 0 }
+            return (lhs.build ?? -1) < (rhs.build ?? -1)
+        }) else {
             throw UpdateServiceError.noStableRelease
         }
-        return latest
+        let build: Int?
+        if let existingBuild = latest.build {
+            build = existingBuild
+        } else if compare(latest.version, AppInfo.version) == 0 {
+            build = await actionsBuildNumber(for: latest.tagName)
+        } else {
+            build = nil
+        }
+        return AppRelease(
+            tagName: latest.tagName,
+            title: latest.title,
+            notes: latest.notes,
+            releasePageURL: latest.releasePageURL,
+            build: build
+        )
     }
 
-    static func isNewer(_ candidate: String, than current: String) -> Bool {
-        compare(candidate, current) > 0
+    static func isNewer(
+        _ candidate: String,
+        than current: String,
+        candidateBuild: Int? = nil,
+        currentBuild: Int? = nil
+    ) -> Bool {
+        let versionOrder = compare(candidate, current)
+        if versionOrder != 0 { return versionOrder > 0 }
+        guard let candidateBuild, let currentBuild else { return false }
+        return candidateBuild > currentBuild
+    }
+
+    static func isAhead(
+        _ current: String,
+        of release: String,
+        currentBuild: Int? = nil,
+        releaseBuild: Int? = nil
+    ) -> Bool {
+        let versionOrder = compare(current, release)
+        if versionOrder != 0 { return versionOrder > 0 }
+        guard let currentBuild, let releaseBuild else { return false }
+        return currentBuild > releaseBuild
     }
 
     static func compare(_ lhs: String, _ rhs: String) -> Int {
@@ -80,6 +126,66 @@ enum UpdateService {
             return nil
         }
         return version
+    }
+
+    private static func tagName(from link: String) -> String? {
+        guard let url = URL(string: link) else { return nil }
+        let components = url.pathComponents
+        guard let index = components.firstIndex(of: "tag"), index + 1 < components.count else {
+            return nil
+        }
+        let value = components[index + 1]
+        return value.removingPercentEncoding ?? value
+    }
+
+    private static func buildNumber(from content: String) -> Int? {
+        let pattern = #"(?:构建号|Build)\s*[:：]\s*(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: content, range: NSRange(content.startIndex..., in: content)),
+              let range = Range(match.range(at: 1), in: content) else { return nil }
+        return Int(content[range])
+    }
+
+    private static func actionsBuildNumber(for tagName: String) async -> Int? {
+        var components = URLComponents(string: "https://api.github.com/repos/whohhnb/ChaoxingSignFakeriOS/actions/runs")
+        components?.queryItems = [
+            URLQueryItem(name: "event", value: "push"),
+            URLQueryItem(name: "per_page", value: "50"),
+            URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))
+        ]
+        guard let url = components?.url else { return nil }
+
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("ChaoxingSignFaker-iOS/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: configuration)
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let runs = root["workflow_runs"] as? [[String: Any]] else {
+                return nil
+            }
+            for run in runs {
+                guard run["head_branch"] as? String == tagName,
+                      run["name"] as? String == "Release",
+                      run["status"] as? String == "completed",
+                      run["conclusion"] as? String == "success",
+                      let number = run["run_number"] as? Int else {
+                    continue
+                }
+                return number
+            }
+        } catch {
+        }
+        return nil
     }
 
     private static func plainText(from html: String) -> String {
