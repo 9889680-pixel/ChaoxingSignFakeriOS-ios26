@@ -40,6 +40,9 @@ struct PhotoSignView: View {
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            pinnedPrimaryActionBar
+        }
         .navigationTitle("拍照\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -170,14 +173,21 @@ struct PhotoSignView: View {
                 isSigning: flow.session?.isSigning ?? false,
                 onRetry: { id in flow.session?.retry(accountID: id) }
             )
+        }
+    }
 
-            SignPrimaryAction(
-                title: primaryActionTitle(flow),
-                isEnabled: canSubmit(flow),
-                isLoading: flow.session?.isSigning ?? false,
-                actionName: actionName
-            ) {
-                start(flow)
+    @ViewBuilder
+    private var pinnedPrimaryActionBar: some View {
+        if let flow, flow.status == .ready, !flow.isLoading, flow.errorMessage == nil {
+            PinnedPrimaryActionBar {
+                SignPrimaryAction(
+                    title: primaryActionTitle(flow),
+                    isEnabled: canSubmit(flow),
+                    isLoading: flow.session?.isSigning ?? false,
+                    actionName: actionName
+                ) {
+                    start(flow)
+                }
             }
         }
     }
@@ -192,7 +202,10 @@ struct PhotoSignView: View {
                     Label(previewImage == nil ? "选择照片" : "更换照片", systemImage: "photo.badge.plus")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.appOrange)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(PressableButtonStyle())
             }
             if let previewImage {
                 Image(uiImage: previewImage)
@@ -201,9 +214,11 @@ struct PhotoSignView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 190)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel("已选择的照片预览")
                 HStack {
                     Image(systemName: "wand.and.stars")
                         .foregroundStyle(Color.appTeal)
+                        .accessibilityHidden(true)
                     Text("上传前会自动随机裁剪与轻微旋转，避免同一张照片被重复识别。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -212,7 +227,10 @@ struct PhotoSignView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "photo")
                     Text(isProcessing ? "正在处理照片" : "请选择一张照片")
-                    if isProcessing { ProgressView() }
+                    if isProcessing {
+                        ProgressView()
+                            .accessibilityLabel("正在处理照片")
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

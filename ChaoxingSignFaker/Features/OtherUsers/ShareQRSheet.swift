@@ -32,6 +32,7 @@ struct ShareQRSheet: View {
                                 .padding(12)
                                 .background(Color.white)
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .accessibilityLabel("\(session.name) 的代签二维码")
                         }
                         Text("\(session.name) 的代签二维码")
                             .font(.system(.headline, design: .rounded))
@@ -46,7 +47,8 @@ struct ShareQRSheet: View {
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(title: "附带人脸照片", subtitle: "最多 \(FaceService.maxImages) 张，对方导入后可自动复用")
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
-                                ForEach(faces) { face in
+                                ForEach(faces.indices, id: \.self) { index in
+                                    let face = faces[index]
                                     Button {
                                         if selectedFaceIDs.contains(face.objectId) {
                                             selectedFaceIDs.remove(face.objectId)
@@ -59,8 +61,20 @@ struct ShareQRSheet: View {
                                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                                     .stroke(selectedFaceIDs.contains(face.objectId) ? Color.appOrange : Color.clear, lineWidth: 2.5)
                                             )
+                                            .overlay(alignment: .topTrailing) {
+                                                if selectedFaceIDs.contains(face.objectId) {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.system(size: 18, weight: .semibold))
+                                                        .foregroundStyle(Color.appOnAccent)
+                                                        .background(Color.appOrangeFill, in: Circle())
+                                                        .padding(4)
+                                                }
+                                            }
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(PressableButtonStyle())
+                                    .accessibilityLabel(faceAccessibilityLabel(face, index: index))
+                                    .accessibilityValue(selectedFaceIDs.contains(face.objectId) ? "已选择" : "未选择")
+                                    .accessibilityAddTraits(selectedFaceIDs.contains(face.objectId) ? .isSelected : [])
                                 }
                             }
                         }
@@ -95,6 +109,8 @@ struct ShareQRSheet: View {
                     Button("查看链接文本") { showLink = true }
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.appTeal)
+                        .buttonStyle(PressableButtonStyle())
+                        .minimumHitTarget()
                 }
                 .padding()
             }
@@ -135,5 +151,13 @@ struct ShareQRSheet: View {
         }
         .frame(width: 64, height: 64)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func faceAccessibilityLabel(_ face: FaceImage, index: Int) -> String {
+        var parts = ["人脸照片", "第 \(index + 1) 张", "使用 \(face.useCount) 次"]
+        if face.isFailureBefore {
+            parts.append("曾失败")
+        }
+        return parts.joined(separator: "，")
     }
 }

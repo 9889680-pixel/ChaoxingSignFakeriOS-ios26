@@ -38,7 +38,10 @@ struct PasswordSignView: View {
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
-        .navigationTitle("签到码\(actionName)")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            pinnedPrimaryActionBar
+        }
+        .navigationTitle(destination.isSignOut ? "签退码" : "签到码")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if flow == nil {
@@ -50,6 +53,11 @@ struct PasswordSignView: View {
             flow?.ensureActivityRefresh()
             if let flow, useCurrentLocation, flow.signInfo.intValue("ifopenAddress") == 1 {
                 locationService.start()
+            }
+        }
+        .onChange(of: verifyMessage) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -130,10 +138,14 @@ struct PasswordSignView: View {
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("输入 \(passwordLength) 位签到码")
+                    Text("输入 \(passwordLength) 位\(destination.isSignOut ? "签退码" : "签到码")")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    if isVerifying { ProgressView().tint(.appOrange) }
+                    if isVerifying {
+                        ProgressView()
+                            .tint(.appOrange)
+                            .accessibilityLabel("正在验证\(destination.isSignOut ? "签退码" : "签到码")")
+                    }
                 }
                 HStack(spacing: 8) {
                     ForEach(0..<passwordLength, id: \.self) { index in
@@ -141,8 +153,7 @@ struct PasswordSignView: View {
                         let digit = index < characters.count ? String(characters[index]) : ""
                         Text(digit)
                             .font(.system(.title2, design: .rounded).weight(.bold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
+                            .monospacedDigit()
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 54)
                             .background(Color.appElevated)
@@ -153,6 +164,9 @@ struct PasswordSignView: View {
                             )
                     }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(passwordLength) 位\(destination.isSignOut ? "签退码" : "签到码")")
+                .accessibilityValue(code.isEmpty ? "未输入" : "已输入 \(code.count) 位")
                 if let verifyMessage {
                     Text(verifyMessage)
                         .font(.caption)
@@ -189,17 +203,24 @@ struct PasswordSignView: View {
                 isSigning: flow.session?.isSigning ?? false,
                 onRetry: { id in flow.session?.retry(accountID: id) }
             )
+        }
+    }
 
-            SignPrimaryAction(
-                title: primaryActionTitle(flow),
-                isEnabled: code.count == passwordLength
-                    && !flow.selection.isEmpty
-                    && isLocationReady(flow)
-                    && flow.canContinueSigning,
-                isLoading: flow.session?.isSigning ?? false,
-                actionName: actionName
-            ) {
-                start(flow)
+    @ViewBuilder
+    private var pinnedPrimaryActionBar: some View {
+        if let flow, flow.status == .ready, !flow.isLoading, flow.errorMessage == nil {
+            PinnedPrimaryActionBar {
+                SignPrimaryAction(
+                    title: primaryActionTitle(flow),
+                    isEnabled: code.count == passwordLength
+                        && !flow.selection.isEmpty
+                        && isLocationReady(flow)
+                        && flow.canContinueSigning,
+                    isLoading: flow.session?.isSigning ?? false,
+                    actionName: actionName
+                ) {
+                    start(flow)
+                }
             }
         }
     }
@@ -248,12 +269,12 @@ struct PasswordSignView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 48)
-                            .minimumScaleFactor(0.6)
                             .background(key == "verify" ? Color.appOrange.opacity(0.14) : Color.appElevated)
                             .foregroundStyle(key == "verify" ? Color.appOrange : Color.primary)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
+                        .accessibilityLabel(key == "delete" ? "删除" : key == "verify" ? "验证" : key)
                     }
                 }
             }

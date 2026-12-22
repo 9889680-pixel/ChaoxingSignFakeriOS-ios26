@@ -22,7 +22,7 @@ struct FavoriteLocationsView: View {
                             .foregroundStyle(.secondary)
                         Text(String(format: "%.5f, %.5f", location.latitude, location.longitude))
                             .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
                 }

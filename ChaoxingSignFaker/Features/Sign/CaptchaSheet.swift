@@ -16,6 +16,7 @@ struct CaptchaSheet: View {
     @State private var didResolve = false
     @State private var isRefreshing = false
     @State private var isImagesLoading = true
+    @State private var sliderMaxValue: CGFloat = 1
 
     init(
         prompt: CaptchaPrompt,
@@ -62,6 +63,7 @@ struct CaptchaSheet: View {
                     .frame(maxWidth: .infinity)
                     .background(Color.appElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel(shadeImage == nil ? "拼图验证码正在加载" : "拼图验证码图片")
                     .overlay {
                         if shadeImage == nil {
                             if isImagesLoading {
@@ -93,28 +95,57 @@ struct CaptchaSheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
+                                .accessibilityHidden(true)
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.appOrange)
+                                .fill(Color.appOrangeFill)
                                 .frame(width: 50, height: 46)
                                 .overlay {
                                     Image(systemName: "chevron.right.2")
                                         .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(Color.appOnAccent)
                                 }
                                 .padding(.horizontal, 2)
                                 .offset(x: position)
+                                .accessibilityHidden(true)
                                 .gesture(
                                     DragGesture()
                                         .onChanged { value in
-                                            guard !isChecking else { return }
+                                            guard isReady else { return }
                                             position = min(max(0, dragStart + value.translation.width), maxValue)
                                         }
                                         .onEnded { _ in
                                             dragStart = position
-                                            guard !isChecking else { return }
+                                            guard isReady else { return }
                                             submit(maxValue: maxValue)
                                         }
                                 )
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("滑动验证")
+                        .accessibilityValue("已向右移动 \(Int((position / maxValue) * 100))%")
+                        .accessibilityHint("上下轻扫调整位置，双击提交验证")
+                        .accessibilityAdjustableAction { direction in
+                            guard isReady else { return }
+                            let step = max(maxValue * 0.1, 1)
+                            switch direction {
+                            case .increment:
+                                position = min(maxValue, position + step)
+                            case .decrement:
+                                position = max(0, position - step)
+                            @unknown default:
+                                break
+                            }
+                            dragStart = position
+                        }
+                        .accessibilityAction {
+                            submit(maxValue: maxValue)
+                        }
+                        .disabled(!isReady)
+                        .onAppear {
+                            sliderMaxValue = maxValue
+                        }
+                        .onChange(of: geometry.size.width) { _, _ in
+                            sliderMaxValue = maxValue
                         }
                     }
                     .frame(height: 50)
@@ -124,6 +155,19 @@ struct CaptchaSheet: View {
                             .font(.caption)
                             .foregroundStyle(Color.appDanger)
                     }
+
+                    Button {
+                        submit(maxValue: sliderMaxValue)
+                    } label: {
+                        HStack {
+                            if isChecking {
+                                ProgressView().tint(.primary)
+                            }
+                            Text(isChecking ? "验证中…" : "验证")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle(isEnabled: isReady))
+                    .disabled(!isReady)
 
                     Button {
                         Task { await refresh() }
@@ -138,7 +182,7 @@ struct CaptchaSheet: View {
 
                     Text("验证码仅用于完成本次\(actionName)，不会上传到任何第三方。当前版本未内置自动识别模型，请手动完成。")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding(20)
@@ -165,10 +209,19 @@ struct CaptchaSheet: View {
                 onResolve(nil)
             }
         }
+        .onChange(of: errorMessage) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
+            }
+        }
+    }
+
+    private var isReady: Bool {
+        !isChecking && !isImagesLoading && shadeImage != nil && cutoutImage != nil
     }
 
     private func submit(maxValue: CGFloat) {
-        guard !isChecking, !isImagesLoading else { return }
+        guard isReady else { return }
         isChecking = true
         errorMessage = nil
         let normalized = (position / maxValue) * 280 - 8

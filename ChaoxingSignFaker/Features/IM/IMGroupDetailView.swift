@@ -138,7 +138,7 @@ struct IMGroupDetailView: View {
                 if groups.count > 1 {
                     Text("已合并 \(groups.count) 个同名群聊")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -205,10 +205,11 @@ struct IMGroupDetailView: View {
                     searchQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
                 .accessibilityLabel("清除搜索")
+                .minimumHitTarget()
             }
         }
         .padding(.horizontal, 12)
@@ -243,7 +244,7 @@ struct IMGroupDetailView: View {
                             .lineLimit(2)
                         Pill(text: activity.activeTypeName, color: .appTeal)
                         if isEnded(activity) {
-                            Pill(text: "已结束", color: .appDanger, filled: true)
+                            Pill(text: "已结束", color: .appDangerFill, filled: true)
                         } else if isActive(activity) {
                             Pill(text: "进行中", color: .appSuccess)
                             if isLate(activity) {
@@ -263,7 +264,7 @@ struct IMGroupDetailView: View {
                     if !activity.courseName.isEmpty {
                         Text(activity.courseName)
                             .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -272,12 +273,12 @@ struct IMGroupDetailView: View {
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .card(padding: 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
         .disabled(openingID != nil)
     }
 

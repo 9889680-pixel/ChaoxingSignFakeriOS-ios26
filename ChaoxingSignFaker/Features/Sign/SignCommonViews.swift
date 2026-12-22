@@ -23,9 +23,9 @@ struct SignScreenHeader: View {
             }
             Spacer(minLength: 0)
             if isEnded ?? destination.isEnded {
-                Pill(text: "已结束", color: .appDanger, filled: true)
+                Pill(text: "已结束", color: .appDangerFill, filled: true)
             } else if destination.isLate {
-                Pill(text: "疑似迟到", color: .appWarning, filled: true)
+                Pill(text: "疑似迟到", color: .appWarningFill, filled: true, foreground: .black)
             }
         }
     }
@@ -64,6 +64,7 @@ struct SignNotReadyView: View {
             Image(systemName: statusIcon)
                 .font(.system(size: 40))
                 .foregroundStyle(statusColor)
+                .accessibilityHidden(true)
             Text(statusTitle)
                 .font(.system(.headline, design: .rounded))
             Text(message)
@@ -77,6 +78,8 @@ struct SignNotReadyView: View {
                 Button("仍要为其他账号\(actionName)", action: onSignForOthers)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.appTeal)
+                    .buttonStyle(PressableButtonStyle())
+                    .minimumHitTarget()
             }
         }
         .frame(maxWidth: .infinity)
@@ -178,6 +181,8 @@ struct SignAccountsSection: View {
                 SectionHeader(title: "\(actionName)账号", subtitle: "已选择 \(selection.count) 个账号")
                 Button("管理") { showSheet = true }
                     .font(.footnote.weight(.semibold))
+                    .buttonStyle(PressableButtonStyle())
+                    .minimumHitTarget()
                     .disabled(!isEditable)
             }
             SignAccountList(accounts: accounts, selection: $selection, isEditable: isEditable)
@@ -217,12 +222,32 @@ struct FaceSummaryCard: View {
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
                 .card(padding: 12)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("人脸识别，已选择 \(selectedChoiceCount)/\(accounts.count) 个账号")
         }
+    }
+}
+
+struct PinnedPrimaryActionBar<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            content
+                .padding(.horizontal, AppTheme.pagePadding)
+                .padding(.vertical, 10)
+                .readableWidth()
+        }
+        .background(.bar)
     }
 }
 
@@ -236,7 +261,7 @@ struct SignPrimaryAction: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if isLoading { ProgressView().tint(.white) }
+                if isLoading { ProgressView().tint(Color.appOnAccent) }
                 Text(isLoading ? "\(actionName)中" : title)
             }
         }

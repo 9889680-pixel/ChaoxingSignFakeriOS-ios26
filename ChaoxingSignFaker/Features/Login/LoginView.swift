@@ -66,7 +66,6 @@ struct LoginView: View {
                             .submitLabel(.done)
                             .onSubmit { focusedField = nil }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: 22)
                             .onChange(of: showPassword) { _, revealed in
                                 guard focusedField == .passwordSecure || focusedField == .passwordPlain else { return }
                                 focusedField = revealed ? .passwordPlain : .passwordSecure
@@ -77,13 +76,12 @@ struct LoginView: View {
                                 Image(systemName: showPassword ? "eye.slash" : "eye")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 24, height: 24)
+                                    .frame(width: 44, height: 44)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableButtonStyle())
                             .accessibilityLabel(showPassword ? "隐藏密码" : "显示密码")
                         }
-                        .frame(height: 24)
                         .padding(14)
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -99,7 +97,7 @@ struct LoginView: View {
                     } label: {
                         HStack(spacing: 8) {
                             if app.isLoggingIn {
-                                ProgressView().tint(.white)
+                                ProgressView().tint(.primary)
                             }
                             Text(app.isLoggingIn ? "正在登录" : "登录")
                         }
@@ -171,6 +169,11 @@ struct LoginView: View {
         .onAppear {
             if phone.isEmpty {
                 phone = app.prefillPhone
+            }
+        }
+        .onChange(of: app.loginError) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce("登录失败，\(message)")
             }
         }
     }

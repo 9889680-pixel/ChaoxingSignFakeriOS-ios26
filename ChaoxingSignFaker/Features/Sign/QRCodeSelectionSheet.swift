@@ -23,7 +23,9 @@ struct QRCodeSelectionSheet: View {
                                     .lineLimit(3)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
+                        .minimumHitTarget()
+                        .accessibilityHint("使用这个二维码继续")
                     }
                 }
             }

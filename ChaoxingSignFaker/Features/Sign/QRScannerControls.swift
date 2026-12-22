@@ -67,15 +67,14 @@ struct QRScannerControlsBar: View {
                 } label: {
                     Text("\(Int(factor))×")
                         .font(.caption.weight(.semibold))
-                        .frame(minWidth: 26)
-                        .padding(.vertical, 7)
-                        .padding(.horizontal, 2)
-                        .background(isSelected(factor) ? Color.appOrange : Color.white.opacity(0.14), in: Capsule())
-                        .foregroundStyle(isSelected(factor) ? Color.white : Color.primary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(isSelected(factor) ? Color.appOrangeFill : Color.white.opacity(0.14), in: Capsule())
+                        .foregroundStyle(isSelected(factor) ? Color.appOnAccent : Color.primary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
                 .disabled(!controls.isCameraReady)
                 .accessibilityLabel("\(Int(factor)) 倍")
+                .accessibilityAddTraits(isSelected(factor) ? .isSelected : [])
             }
             Spacer(minLength: 1)
             Button {
@@ -87,12 +86,12 @@ struct QRScannerControlsBar: View {
                     .background(Color.white.opacity(0.14), in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
             .disabled(!controls.isCameraReady)
             .accessibilityLabel("缩小")
             Text(String(format: "%.1f×", controls.zoomFactor))
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
                 .frame(minWidth: 32)
             Button {
                 controls.adjustZoom(by: 0.5)
@@ -103,7 +102,7 @@ struct QRScannerControlsBar: View {
                     .background(Color.white.opacity(0.14), in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
             .disabled(!controls.isCameraReady)
             .accessibilityLabel("放大")
             if controls.isTorchAvailable {
@@ -112,12 +111,12 @@ struct QRScannerControlsBar: View {
                 } label: {
                     Image(systemName: controls.isTorchOn ? "bolt.fill" : "bolt")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(controls.isTorchOn ? Color.yellow : Color.primary)
-                        .frame(width: 38, height: 38)
+                        .foregroundStyle(controls.isTorchOn ? Color.appWarning : Color.primary)
+                        .frame(width: 44, height: 44)
                         .background(Color.white.opacity(0.14), in: Circle())
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
                 .accessibilityLabel(controls.isTorchOn ? "关闭相机补光" : "打开相机补光")
             }
         }

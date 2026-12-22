@@ -156,7 +156,7 @@ struct UpdateView: View {
             .buttonStyle(SecondaryButtonStyle())
             Text("如果 IPA 下载链接失效，请从 Release 页面手动下载")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
     }
@@ -217,6 +217,17 @@ struct UpdateView: View {
         } catch {
             latestRelease = nil
             errorMessage = "无法连接 GitHub，请检查网络后重试"
+        }
+        if let errorMessage {
+            AccessibilityAnnouncement.announce("检查更新失败，\(errorMessage)")
+        } else if let release = latestRelease {
+            if hasUpdate {
+                AccessibilityAnnouncement.announce("发现新版本 \(releaseDisplayVersion(release))")
+            } else if isAheadOfLatest {
+                AccessibilityAnnouncement.announce("当前版本高于最新发布")
+            } else {
+                AccessibilityAnnouncement.announce("已是最新版本")
+            }
         }
     }
 }

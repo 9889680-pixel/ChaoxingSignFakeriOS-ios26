@@ -41,6 +41,9 @@ struct GestureSignView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Color.appPage)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            pinnedPrimaryActionBar
+        }
         .navigationTitle("手势\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -59,6 +62,11 @@ struct GestureSignView: View {
             flow?.ensureActivityRefresh()
             if let flow, useCurrentLocation, flow.signInfo.intValue("ifopenAddress") == 1 {
                 locationService.start()
+            }
+        }
+        .onChange(of: message) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -158,7 +166,11 @@ struct GestureSignView: View {
                     Text("绘制手势")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    if isChecking { ProgressView().tint(.appOrange) }
+                    if isChecking {
+                        ProgressView()
+                            .tint(.appOrange)
+                            .accessibilityLabel("正在验证手势")
+                    }
                 }
                 PatternLockView(path: $patternPath, isError: isError) { code in
                     verify(code, flow: flow)
@@ -194,6 +206,8 @@ struct GestureSignView: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Color.appTeal)
                 .accessibilityHint("打开后可以输入 1 到 9 的数字序列，替代直接绘制")
+                .buttonStyle(PressableButtonStyle())
+                .minimumHitTarget()
 
                 if showManualInput {
                     VStack(alignment: .leading, spacing: 8) {
@@ -205,6 +219,7 @@ struct GestureSignView: View {
                             .textFieldStyle(.roundedBorder)
                             .focused($isManualCodeFocused)
                             .accessibilityLabel("手势数字序列")
+                            .frame(minHeight: 44)
                         Button("使用该手势") {
                             isManualCodeFocused = false
                             let digits = manualCode.filter { $0 >= "1" && $0 <= "9" }
@@ -232,6 +247,8 @@ struct GestureSignView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.appTeal)
                     .disabled(flow.session?.isSigning == true || !flow.canContinueSigning)
+                    .buttonStyle(PressableButtonStyle())
+                    .minimumHitTarget()
                 }
             }
             .card()
@@ -273,17 +290,24 @@ struct GestureSignView: View {
                 isSigning: flow.session?.isSigning ?? false,
                 onRetry: { id in flow.session?.retry(accountID: id) }
             )
+        }
+    }
 
-            SignPrimaryAction(
-                title: primaryActionTitle(flow),
-                isEnabled: !gestureCode.isEmpty
-                    && !flow.selection.isEmpty
-                    && isLocationReady(flow)
-                    && flow.canContinueSigning,
-                isLoading: flow.session?.isSigning ?? false,
-                actionName: actionName
-            ) {
-                start(flow)
+    @ViewBuilder
+    private var pinnedPrimaryActionBar: some View {
+        if let flow, flow.status == .ready, !flow.isLoading, flow.errorMessage == nil {
+            PinnedPrimaryActionBar {
+                SignPrimaryAction(
+                    title: primaryActionTitle(flow),
+                    isEnabled: !gestureCode.isEmpty
+                        && !flow.selection.isEmpty
+                        && isLocationReady(flow)
+                        && flow.canContinueSigning,
+                    isLoading: flow.session?.isSigning ?? false,
+                    actionName: actionName
+                ) {
+                    start(flow)
+                }
             }
         }
     }

@@ -105,7 +105,8 @@ struct FaceChoiceRow: View {
             if !faces.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(faces) { face in
+                        ForEach(faces.indices, id: \.self) { index in
+                            let face = faces[index]
                             Button {
                                 choice = .stored(face.objectId)
                             } label: {
@@ -114,9 +115,20 @@ struct FaceChoiceRow: View {
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                                             .stroke(isSelected(face) ? Color.appOrange : Color.clear, lineWidth: 2.5)
                                     )
+                                    .overlay(alignment: .topTrailing) {
+                                        if isSelected(face) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 18, weight: .semibold))
+                                                .foregroundStyle(Color.appOnAccent)
+                                                .background(Color.appOrangeFill, in: Circle())
+                                                .padding(4)
+                                        }
+                                    }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("已保存的人脸照片")
+                            .buttonStyle(PressableButtonStyle())
+                            .accessibilityLabel(faceAccessibilityLabel(face, index: index))
+                            .accessibilityValue(isSelected(face) ? "已选择" : "未选择")
+                            .accessibilityAddTraits(isSelected(face) ? .isSelected : [])
                         }
                         PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                             VStack(spacing: 4) {
@@ -155,6 +167,7 @@ struct FaceChoiceRow: View {
                         .scaledToFill()
                         .frame(width: 54, height: 54)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("已选择新照片")
                             .font(.caption.weight(.semibold))
@@ -166,6 +179,8 @@ struct FaceChoiceRow: View {
                     Button("移除") { choice = nil }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.appDanger)
+                        .buttonStyle(PressableButtonStyle())
+                        .minimumHitTarget()
                 }
             }
         }
@@ -186,6 +201,14 @@ struct FaceChoiceRow: View {
     private func isSelected(_ face: FaceImage) -> Bool {
         if case .stored(let id) = choice { return id == face.objectId }
         return false
+    }
+
+    private func faceAccessibilityLabel(_ face: FaceImage, index: Int) -> String {
+        var parts = ["已保存的人脸照片", "第 \(index + 1) 张", "使用 \(face.useCount) 次"]
+        if face.isFailureBefore {
+            parts.append("曾失败")
+        }
+        return parts.joined(separator: "，")
     }
 
     private func faceThumbnail(_ face: FaceImage) -> some View {

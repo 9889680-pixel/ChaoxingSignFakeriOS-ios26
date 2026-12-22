@@ -1,14 +1,35 @@
 import SwiftUI
+import UIKit
 
 enum AppTheme {
-    static let orange = Color(red: 0.957, green: 0.573, blue: 0.176)
-    static let teal = Color(red: 0.063, green: 0.647, blue: 0.718)
-    static let purple = Color(red: 0.506, green: 0.235, blue: 0.522)
-    static let danger = Color(red: 0.898, green: 0.263, blue: 0.208)
-    static let warning = Color(red: 0.988, green: 0.765, blue: 0.027)
-    static let success = Color(red: 0.18, green: 0.66, blue: 0.40)
+    static let orange = adaptive(light: 0xA84300, dark: 0xFFAA5D, lightHighContrast: 0x7A3000, darkHighContrast: 0xFFC68F)
+    static let teal = adaptive(light: 0x006F7A, dark: 0x5ED7E3, lightHighContrast: 0x004C54, darkHighContrast: 0x9AEEF5)
+    static let purple = adaptive(light: 0x813C85, dark: 0xD9A0E3, lightHighContrast: 0x5C1F61, darkHighContrast: 0xF1D0F5)
+    static let danger = adaptive(light: 0xB3261E, dark: 0xFF8A80, lightHighContrast: 0x7F1712, darkHighContrast: 0xFFC1BD)
+    static let warning = adaptive(light: 0x8A5A00, dark: 0xFFD60A, lightHighContrast: 0x674100, darkHighContrast: 0xFFE680)
+    static let success = adaptive(light: 0x1F7A45, dark: 0x5CD68D, lightHighContrast: 0x10532C, darkHighContrast: 0xA3F0C0)
+    static let orangeFill = adaptive(light: 0xB44D00, dark: 0xFFAA5D, lightHighContrast: 0x8F3A00, darkHighContrast: 0xFFC68F)
+    static let tealFill = adaptive(light: 0x006F7A, dark: 0x5ED7E3, lightHighContrast: 0x004C54, darkHighContrast: 0x9AEEF5)
+    static let purpleFill = adaptive(light: 0x813C85, dark: 0xD9A0E3, lightHighContrast: 0x6A2A6E, darkHighContrast: 0xF1D0F5)
+    static let dangerFill = adaptive(light: 0xB3261E, dark: 0xFF8A80, lightHighContrast: 0x8E1B15, darkHighContrast: 0xFFC1BD)
+    static let warningFill = adaptive(light: 0xFCC307, dark: 0xFFD60A, lightHighContrast: 0xFCC307, darkHighContrast: 0xFFE680)
+    static let successFill = adaptive(light: 0x1F7A45, dark: 0x5CD68D, lightHighContrast: 0x10532C, darkHighContrast: 0xA3F0C0)
+    static let onAccent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .black : .white
+    })
     static let cardRadius: CGFloat = 20
     static let pagePadding: CGFloat = 16
+
+    private static func adaptive(light: UInt32, dark: UInt32, lightHighContrast: UInt32, darkHighContrast: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let isHighContrast = traits.accessibilityContrast == .high
+            let hex = isDark
+                ? (isHighContrast ? darkHighContrast : dark)
+                : (isHighContrast ? lightHighContrast : light)
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
 }
 
 extension Color {
@@ -18,6 +39,13 @@ extension Color {
     static let appDanger = AppTheme.danger
     static let appWarning = AppTheme.warning
     static let appSuccess = AppTheme.success
+    static let appOrangeFill = AppTheme.orangeFill
+    static let appTealFill = AppTheme.tealFill
+    static let appPurpleFill = AppTheme.purpleFill
+    static let appDangerFill = AppTheme.dangerFill
+    static let appWarningFill = AppTheme.warningFill
+    static let appSuccessFill = AppTheme.successFill
+    static let appOnAccent = AppTheme.onAccent
     static let appPage = Color(uiColor: .systemGroupedBackground)
     static let appCard = Color(uiColor: .secondarySystemGroupedBackground)
     static let appElevated = Color(uiColor: .tertiarySystemGroupedBackground)
@@ -47,19 +75,28 @@ extension View {
     func pagePadding() -> some View {
         padding(.horizontal, AppTheme.pagePadding)
     }
+
+    func minimumHitTarget(_ size: CGFloat = 44) -> some View {
+        frame(minWidth: size, minHeight: size)
+            .contentShape(Rectangle())
+    }
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
-    var tint: Color = .appOrange
+    var tint: Color = .appOrangeFill
+    var foreground: Color = .appOnAccent
     var isEnabled: Bool = true
+    @Environment(\.isEnabled) private var isControlEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let isActive = isEnabled && isControlEnabled
         configuration.label
             .font(.system(.headline, design: .rounded))
-            .foregroundStyle(.white)
+            .foregroundStyle(isActive ? foreground : Color.primary.opacity(0.6))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(isEnabled ? tint : Color.gray.opacity(0.35))
+            .frame(minHeight: 44)
+            .background(isActive ? tint : Color.primary.opacity(0.12))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(configuration.isPressed ? 0.9 : 1)
@@ -67,12 +104,15 @@ struct PrimaryButtonStyle: ButtonStyle {
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(.subheadline, design: .rounded).weight(.semibold))
-            .foregroundStyle(Color.primary)
+            .foregroundStyle(isEnabled ? Color.primary : Color.primary.opacity(0.55))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
+            .frame(minHeight: 44)
             .background(Color.appElevated)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
@@ -80,6 +120,17 @@ struct SecondaryButtonStyle: ButtonStyle {
                     .stroke(Color.primary.opacity(0.16), lineWidth: 1)
             )
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.9 : 1) : 0.65)
+    }
+}
+
+struct PressableButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(isEnabled && configuration.isPressed ? 0.98 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.55)
     }
 }
 
@@ -87,13 +138,14 @@ struct Pill: View {
     var text: String
     var color: Color
     var filled: Bool = false
+    var foreground: Color = .appOnAccent
 
     var body: some View {
         Text(text)
             .font(.system(.caption2, design: .rounded).weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .foregroundStyle(filled ? .white : color)
+            .foregroundStyle(filled ? foreground : color)
             .background(filled ? color : color.opacity(0.12))
             .clipShape(Capsule())
     }
@@ -150,6 +202,7 @@ struct BrandMark: View {
         }
         .frame(width: size, height: size)
         .shadow(color: Color.appOrange.opacity(0.3), radius: 16, y: 8)
+        .accessibilityHidden(true)
     }
 }
 
@@ -164,7 +217,7 @@ struct EmptyStateView: View {
         VStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Color.appOrange.opacity(0.8))
+                .foregroundStyle(Color.appOrange)
             Text(title)
                 .font(.system(.headline, design: .rounded))
             Text(message)
@@ -217,6 +270,11 @@ struct ToastView: View {
         .clipShape(Capsule())
         .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(message.text)
+        .onAppear {
+            AccessibilityAnnouncement.announce(message.text)
+        }
     }
 }
 
@@ -255,11 +313,17 @@ struct AsyncAvatar: View {
 
     private var fallback: some View {
         ZStack {
-            LinearGradient(colors: [Color.appTeal, Color.appOrange], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [Color.appTealFill, Color.appOrangeFill], startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(name.prefix(1)))
                 .font(.system(size: size * 0.4, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.appOnAccent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+enum AccessibilityAnnouncement {
+    static func announce(_ message: String) {
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 }

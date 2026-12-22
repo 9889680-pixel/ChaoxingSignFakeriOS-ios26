@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var app = app
@@ -37,7 +38,7 @@ struct RootView: View {
             if let toast = app.toast {
                 ToastView(message: toast)
                     .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     .zIndex(100)
             }
         }
@@ -46,7 +47,7 @@ struct RootView: View {
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 if app.toast?.id == toast.id {
-                    withAnimation(.easeInOut) { app.toast = nil }
+                    withAnimation(reduceMotion ? nil : .easeInOut) { app.toast = nil }
                 }
             }
         }
@@ -60,6 +61,7 @@ struct RootView: View {
 }
 
 struct SplashView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
 
     var body: some View {
@@ -79,8 +81,12 @@ struct SplashView: View {
                 .padding(.top, 8)
         }
         .onAppear {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
+            if reduceMotion {
                 appeared = true
+            } else {
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
+                    appeared = true
+                }
             }
         }
     }
@@ -154,6 +160,8 @@ struct WelcomeView: View {
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.appTeal)
+                    .buttonStyle(PressableButtonStyle())
+                    .minimumHitTarget()
                 }
                 .card()
 

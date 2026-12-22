@@ -17,7 +17,7 @@ struct IMReminderCard: View {
                             Text(activity.courseName.isEmpty ? activity.title : activity.courseName)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
-                                .lineLimit(1)
+                                .lineLimit(2)
                             Text(reminderDetail(activity))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -26,13 +26,13 @@ struct IMReminderCard: View {
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                     .padding(10)
                     .background(Color.appElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
             }
         }
         .card()
@@ -64,7 +64,7 @@ struct LessonReminderCard: View {
                             Text(reminder.courseName)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
-                                .lineLimit(1)
+                                .lineLimit(2)
                             Text("\(Format.clock(reminder.startTime)) 的 \(reminder.activityName.isEmpty ? "签到活动" : reminder.activityName)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -73,13 +73,13 @@ struct LessonReminderCard: View {
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                     .padding(10)
                     .background(Color.appElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
             }
         }
         .card()

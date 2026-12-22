@@ -138,10 +138,11 @@ struct IMGroupsView: View {
                     searchQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
                 .accessibilityLabel("清除搜索")
+                .minimumHitTarget()
             }
         }
         .padding(.horizontal, 12)
@@ -162,14 +163,14 @@ struct IMGroupsView: View {
                 Spacer()
                 Text("\(section.bundles.count) 个群聊")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.top, 6)
             ForEach(section.bundles) { bundle in
                 NavigationLink(value: Route.imGroup(bundle.groups)) {
                     groupRow(bundle)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
             }
         }
     }
@@ -193,11 +194,11 @@ struct IMGroupsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(bundle.name)
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(group?.courseName.flatMap { $0.isEmpty ? nil : $0 } ?? "学习通群聊")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer(minLength: 0)
             if bundle.groups.count > 1 {
@@ -205,7 +206,7 @@ struct IMGroupsView: View {
             }
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
         .card(padding: 12)
     }

@@ -3,6 +3,7 @@ import SwiftUI
 struct CourseListView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var courseQuery = ""
     @State private var showsAllCourses = false
     @State private var isCollapsing = false
@@ -80,14 +81,21 @@ struct CourseListView: View {
             }
             .onChange(of: isCollapseRequested) { _, requested in
                 guard requested, showsAllCourses else { return }
-                withAnimation(.easeInOut(duration: 0.2), completionCriteria: .logicallyComplete) {
+                if reduceMotion {
                     proxy.scrollTo("coursesSection", anchor: .top)
-                } completion: {
-                    withAnimation(.easeInOut(duration: 0.22)) {
-                        showsAllCourses = false
-                    }
+                    showsAllCourses = false
                     isCollapsing = false
                     isCollapseRequested = false
+                } else {
+                    withAnimation(.easeInOut(duration: 0.2), completionCriteria: .logicallyComplete) {
+                        proxy.scrollTo("coursesSection", anchor: .top)
+                    } completion: {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            showsAllCourses = false
+                        }
+                        isCollapsing = false
+                        isCollapseRequested = false
+                    }
                 }
             }
             .onChange(of: showsAllCourses) { _, newValue in
@@ -166,12 +174,15 @@ struct CourseListView: View {
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
+                    .frame(minHeight: 44)
                     .background(Color.appElevated)
                     .clipShape(Capsule())
                     .overlay(
                         Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1)
                     )
                 }
+                .accessibilityLabel("切换学校")
+                .accessibilityValue(app.schools.first(where: { $0.fid == app.configuredFID })?.name ?? "未选择")
             }
             Divider()
             HStack(spacing: 12) {
@@ -199,7 +210,7 @@ struct CourseListView: View {
             Text(value)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .truncationMode(.tail)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -222,6 +233,8 @@ struct CourseListView: View {
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(Color.appOrange)
+            .buttonStyle(PressableButtonStyle())
+            .minimumHitTarget()
         }
         .padding(10)
         .background(Color.appOrange.opacity(0.12))
@@ -264,7 +277,7 @@ struct CourseListView: View {
                 .background(Color.appCard)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
 
             Button {
                 Task { await app.loadCourses() }
@@ -285,7 +298,7 @@ struct CourseListView: View {
                 .background(Color.appCard)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
         }
     }
 
@@ -307,13 +320,13 @@ struct CourseListView: View {
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .padding(12)
             .background(Color.appCard)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
     }
 
     private var coursesSection: some View {
@@ -355,7 +368,7 @@ struct CourseListView: View {
                         NavigationLink(value: Route.courseDetail(course)) {
                             CourseRow(course: course)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -366,8 +379,12 @@ struct CourseListView: View {
                             isCollapsing = true
                             isCollapseRequested = true
                         } else {
-                            withAnimation(.easeInOut(duration: 0.22)) {
+                            if reduceMotion {
                                 showsAllCourses = true
+                            } else {
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    showsAllCourses = true
+                                }
                             }
                         }
                     }
@@ -399,10 +416,11 @@ struct CourseListView: View {
                     courseQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
                 .accessibilityLabel("清除搜索")
+                .minimumHitTarget()
             }
         }
         .padding(.horizontal, 12)
@@ -463,7 +481,7 @@ struct CourseRow: View {
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
         .card(padding: 10)
     }

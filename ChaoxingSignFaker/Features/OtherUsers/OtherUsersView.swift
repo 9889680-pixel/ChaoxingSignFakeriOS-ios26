@@ -96,7 +96,7 @@ struct OtherUsersView: View {
             .buttonStyle(SecondaryButtonStyle())
             Text("二维码包含你的学习通会话凭据，请仅分享给可信的人。")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
         .card()
     }
@@ -151,7 +151,10 @@ struct OtherUsersView: View {
                             Image(systemName: "ellipsis.circle")
                                 .font(.system(size: 20))
                                 .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(PressableButtonStyle())
                         .accessibilityLabel("更多操作")
                     }
                     .card(padding: 12)
@@ -250,7 +253,6 @@ struct AddOtherUserSheet: View {
                         .submitLabel(.done)
                         .onSubmit { focusedField = nil }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: 22)
                         .onChange(of: showPassword) { _, revealed in
                             guard focusedField == .passwordSecure || focusedField == .passwordPlain else { return }
                             focusedField = revealed ? .passwordPlain : .passwordSecure
@@ -261,13 +263,12 @@ struct AddOtherUserSheet: View {
                             Image(systemName: showPassword ? "eye.slash" : "eye")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.secondary)
-                                .frame(width: 24, height: 24)
+                                .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
                         .accessibilityLabel(showPassword ? "隐藏密码" : "显示密码")
                     }
-                    .frame(height: 24)
                     .padding(12)
                     .background(Color.appElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -317,13 +318,18 @@ struct AddOtherUserSheet: View {
                     .buttonStyle(PrimaryButtonStyle(isEnabled: !link.isEmpty))
                     .disabled(link.isEmpty)
 
-                    Button("扫描二维码") {
+                    Button {
                         focusedField = nil
                         dismiss()
                         onScan()
+                    } label: {
+                        Text("扫描二维码")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.appTeal)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.appTeal)
+                    .buttonStyle(PressableButtonStyle())
                 }
                 .padding()
             }
@@ -342,6 +348,11 @@ struct AddOtherUserSheet: View {
             }
         }
         .presentationDetents([.large])
+        .onChange(of: errorMessage) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
+            }
+        }
     }
 
     private func addByPassword() async {

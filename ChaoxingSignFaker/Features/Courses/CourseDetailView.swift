@@ -110,11 +110,11 @@ struct CourseDetailView: View {
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .card(padding: 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
     }
 
     private var activitySection: some View {
@@ -319,7 +319,7 @@ struct ActivityRow: View {
                         Text(activity.nameOne.isEmpty ? typeTitle : activity.nameOne)
                             .font(.system(.subheadline, design: .rounded).weight(.semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         if activity.isSignOut {
                             Pill(text: "签退", color: .appPurple)
                         }
@@ -348,11 +348,11 @@ struct ActivityRow: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .card(padding: 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
     }
 
     private var typeTitle: String {

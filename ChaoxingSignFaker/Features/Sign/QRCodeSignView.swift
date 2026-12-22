@@ -114,6 +114,9 @@ struct QRCodeSignView: View {
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            pinnedPrimaryActionBar
+        }
         .navigationTitle("二维码\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -156,6 +159,21 @@ struct QRCodeSignView: View {
             isLiveScanning = false
             awaitingContinuousStart = false
         }
+        .onChange(of: errorMessage) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
+            }
+        }
+        .onChange(of: photoError) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
+            }
+        }
+        .onChange(of: liveError) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
+            }
+        }
         .onChange(of: flow?.session?.finished) { _, finished in
             if finished == true {
                 isLiveScanning = false
@@ -163,6 +181,9 @@ struct QRCodeSignView: View {
                 flow?.session?.qrPayloadProvider = nil
                 if flow?.session?.allSucceeded == true {
                     qrExpired = false
+                    AccessibilityAnnouncement.announce("全部账号已完成\(actionName)")
+                } else if flow?.session?.rows.contains(where: { $0.state == .failed }) == true {
+                    AccessibilityAnnouncement.announce("批量\(actionName)已结束，部分账号失败")
                 }
             }
         }
@@ -441,8 +462,47 @@ struct QRCodeSignView: View {
             Button("返回", action: { dismiss() })
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .buttonStyle(PressableButtonStyle())
+                .minimumHitTarget()
         }
         .card()
+    }
+
+    @ViewBuilder
+    private var pinnedPrimaryActionBar: some View {
+        if let flow,
+           let destination = activeDestination,
+           flow.status == .ready,
+           !flow.isLoading,
+           flow.errorMessage == nil,
+           !preflightLoading,
+           preflightStatus == nil,
+           self.destination == nil || preflightDone {
+            VStack(spacing: 0) {
+                Divider()
+                SignPrimaryAction(
+                    title: primaryActionTitle(flow),
+                    isEnabled: payload != nil
+                        && !flow.selection.isEmpty
+                        && !isLiveScanning
+                        && !qrExpired
+                        && (flow.signInfo.intValue("ifopenAddress") != 1 || flow.location != nil)
+                        && flow.canContinueSigning,
+                    isLoading: flow.session?.isSigning ?? false,
+                    actionName: actionName
+                ) {
+                    if let session = flow.session, !session.rows.isEmpty, !session.allSucceeded {
+                        session.resumeUnfinished()
+                    } else {
+                        start(flow, destination: destination)
+                    }
+                }
+                .padding(.horizontal, AppTheme.pagePadding)
+                .padding(.vertical, 10)
+                .readableWidth()
+            }
+            .background(.bar)
+        }
     }
 
     @ViewBuilder
@@ -607,11 +667,15 @@ struct QRCodeSignView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                SignAccountList(
-                    accounts: preselectionAccounts,
-                    selection: $preselectedAccountIDs,
-                    showsCard: false
-                )
+                ScrollView {
+                    SignAccountList(
+                        accounts: preselectionAccounts,
+                        selection: $preselectedAccountIDs,
+                        showsCard: false
+                    )
+                }
+                .frame(maxHeight: 200)
+                .scrollIndicators(.visible)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if isRecognizingImage {
@@ -729,6 +793,8 @@ struct QRCodeSignView: View {
                 Spacer()
                 Button("重新扫描") { openFreshScanner() }
                     .font(.footnote.weight(.semibold))
+                    .buttonStyle(PressableButtonStyle())
+                    .minimumHitTarget()
                     .disabled(flow.session?.isSigning == true || isLiveScanning || !flow.canContinueSigning)
             }
             .card(padding: 12)
@@ -757,24 +823,6 @@ struct QRCodeSignView: View {
                 isSigning: flow.session?.isSigning ?? false,
                 onRetry: { id in flow.session?.retry(accountID: id) }
             )
-
-            SignPrimaryAction(
-                title: primaryActionTitle(flow),
-                isEnabled: payload != nil
-                    && !flow.selection.isEmpty
-                    && !isLiveScanning
-                    && !qrExpired
-                    && (flow.signInfo.intValue("ifopenAddress") != 1 || flow.location != nil)
-                    && flow.canContinueSigning,
-                isLoading: flow.session?.isSigning ?? false,
-                actionName: actionName
-            ) {
-                if let session = flow.session, !session.rows.isEmpty, !session.allSucceeded {
-                    session.resumeUnfinished()
-                } else {
-                    start(flow, destination: destination)
-                }
-            }
 
             if payload?.isStatic == false, !isLiveScanning, flow.canContinueSigning {
                 Button("连续\(actionName)（保持取景）") {
@@ -828,6 +876,7 @@ struct QRCodeSignView: View {
                 } label: {
                     Label("切换", systemImage: "arrow.triangle.2.circlepath")
                         .font(.footnote.weight(.semibold))
+                        .minimumHitTarget()
                 }
                 .disabled(flow.session?.rows.isEmpty == false || flow.session?.isSigning == true || isLiveScanning)
             }

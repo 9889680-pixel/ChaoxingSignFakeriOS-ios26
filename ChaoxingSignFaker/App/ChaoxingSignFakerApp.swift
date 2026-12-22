@@ -9,7 +9,6 @@ struct ChaoxingSignFakerApp: App {
             RootView()
                 .environment(app)
                 .tint(.appOrange)
-                .preferredColorScheme(app.preferredColorScheme)
         }
     }
 }

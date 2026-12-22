@@ -25,8 +25,8 @@ struct FaceGalleryView: View {
                     .card()
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
-                        ForEach(faces) { face in
-                            faceCell(face)
+                        ForEach(Array(faces.enumerated()), id: \.element.id) { index, face in
+                            faceCell(face, index: index)
                         }
                     }
                 }
@@ -99,20 +99,38 @@ struct FaceGalleryView: View {
         .card(padding: 12)
     }
 
-    private func faceCell(_ face: FaceImage) -> some View {
+    private func faceCell(_ face: FaceImage, index: Int) -> some View {
         VStack(spacing: 6) {
-            Group {
-                if let faceData = Persistence.loadFaceData(objectID: face.objectId), let image = UIImage(data: faceData) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color.appElevated
-                        Image(systemName: "photo").foregroundStyle(.secondary)
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let faceData = Persistence.loadFaceData(objectID: face.objectId), let image = UIImage(data: faceData) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        ZStack {
+                            Color.appElevated
+                            Image(systemName: "photo").foregroundStyle(.secondary)
+                        }
                     }
                 }
+                .frame(width: 100, height: 100)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityHidden(true)
+
+                Button {
+                    deleteTarget = face
+                } label: {
+                    Image(systemName: "trash.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Color.black.opacity(0.62), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableButtonStyle())
+                .accessibilityLabel("删除第 \(index + 1) 张人脸照片")
+                .accessibilityHint("会先请求确认")
             }
-            .frame(width: 100, height: 100)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             Text("使用 \(face.useCount) 次")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -125,9 +143,7 @@ struct FaceGalleryView: View {
         .contextMenu {
             Button("删除", role: .destructive) { deleteTarget = face }
         }
-        .onTapGesture {
-            deleteTarget = face
-        }
+        .accessibilityElement(children: .contain)
     }
 
     private func upload(_ item: PhotosPickerItem) {

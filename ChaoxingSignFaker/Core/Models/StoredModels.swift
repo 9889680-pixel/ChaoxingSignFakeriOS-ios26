@@ -105,24 +105,7 @@ struct StoredSession: Codable, Hashable, Identifiable {
     }
 }
 
-enum AppAppearance: String, Codable, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
-        }
-    }
-}
-
 struct Preferences: Codable, Hashable {
-    var appearance: AppAppearance = .system
     var alwaysForceSign: Bool = false
     var customizedUserAgent: String = ""
     var customizedPackageName: String = ""
@@ -135,7 +118,7 @@ struct Preferences: Codable, Hashable {
     var displayRankCount: Int = 10
 
     enum CodingKeys: String, CodingKey {
-        case appearance, alwaysForceSign, customizedUserAgent, customizedPackageName
+        case alwaysForceSign, customizedUserAgent, customizedPackageName
         case isAllowExternalProviderFetchInformation, neverAskSaveFavoriteLocation
         case disableAnalysisRank, hideAnalysisRankSchoolName, analysisRankName
         case selectedAnalysisRankSchoolName, displayRankCount
@@ -145,7 +128,6 @@ struct Preferences: Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        appearance = try container.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .system
         alwaysForceSign = try container.decodeIfPresent(Bool.self, forKey: .alwaysForceSign) ?? false
         customizedUserAgent = try container.decodeIfPresent(String.self, forKey: .customizedUserAgent) ?? ""
         customizedPackageName = try container.decodeIfPresent(String.self, forKey: .customizedPackageName) ?? ""

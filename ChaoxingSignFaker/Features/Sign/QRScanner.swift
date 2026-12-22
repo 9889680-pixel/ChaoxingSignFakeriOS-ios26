@@ -356,7 +356,8 @@ struct QRScannerScreen: View {
     }
 
     private var accountSelectionAccessibilityLabel: String {
-        accountActionName.isEmpty ? "选择账号" : "选择\(accountActionName)账号"
+        let title = accountActionName.isEmpty ? "选择账号" : "选择\(accountActionName)账号"
+        return "\(title)，已选 \(selectedAccountCount) 个，共 \(selectableAccounts.count) 个"
     }
 
     var body: some View {
@@ -386,12 +387,13 @@ struct QRScannerScreen: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.black.opacity(0.45))
+                            .frame(width: 44, height: 44)
+                            .background(.black.opacity(0.65))
                             .clipShape(Circle())
                     }
+                    .buttonStyle(PressableButtonStyle())
                     .accessibilityLabel("关闭扫码")
-                    if let selectedAccountIDs {
+                    if selectedAccountIDs != nil {
                         Button {
                             showAccountSheet = true
                         } label: {
@@ -400,15 +402,16 @@ struct QRScannerScreen: View {
                                     .font(.system(size: 13, weight: .semibold))
                                 Text("账号 \(selectedAccountCount)/\(selectableAccounts.count)")
                                     .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
                             }
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .frame(height: 38)
-                            .background(.black.opacity(0.45))
-                            .clipShape(Capsule())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(minHeight: 44)
+                            .background(.black.opacity(0.65))
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         }
+                        .buttonStyle(PressableButtonStyle())
+                        .layoutPriority(1)
                         .disabled(isRecognizingImage || showCodeSelection)
                         .accessibilityLabel(accountSelectionAccessibilityLabel)
                     }
@@ -420,10 +423,11 @@ struct QRScannerScreen: View {
                             Image(systemName: controls.isTorchOn ? "bolt.fill" : "bolt")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(controls.isTorchOn ? Color.yellow : Color.white)
-                                .frame(width: 38, height: 38)
-                                .background(.black.opacity(0.45))
+                                .frame(width: 44, height: 44)
+                                .background(.black.opacity(0.65))
                                 .clipShape(Circle())
                         }
+                        .buttonStyle(PressableButtonStyle())
                         .accessibilityLabel(controls.isTorchOn ? "关闭相机补光" : "打开相机补光")
                     }
                     Button {
@@ -432,10 +436,11 @@ struct QRScannerScreen: View {
                         Image(systemName: "photo.on.rectangle")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.black.opacity(0.45))
+                            .frame(width: 44, height: 44)
+                            .background(.black.opacity(0.65))
                             .clipShape(Circle())
                     }
+                    .buttonStyle(PressableButtonStyle())
                     .disabled(isRecognizingImage || showCodeSelection)
                     .accessibilityLabel("从相册识别二维码")
                     Button {
@@ -444,10 +449,11 @@ struct QRScannerScreen: View {
                         Image(systemName: "keyboard")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.black.opacity(0.45))
+                            .frame(width: 44, height: 44)
+                            .background(.black.opacity(0.65))
                             .clipShape(Circle())
                     }
+                    .buttonStyle(PressableButtonStyle())
                     .disabled(isRecognizingImage || showCodeSelection)
                     .accessibilityLabel("手动输入二维码")
                 }
@@ -473,16 +479,25 @@ struct QRScannerScreen: View {
                                 .font(.footnote)
                                 .foregroundStyle(.white.opacity(0.9))
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.6), in: Capsule())
                     }
                     if let failureMessage {
                         Text(failureMessage)
                             .font(.footnote)
                             .foregroundStyle(.white.opacity(0.9))
                             .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     } else {
                         Text("将二维码放入取景框")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(.black.opacity(0.6), in: Capsule())
                     }
                     if failureMessage == QRScannerNotice.cameraPermissionDenied {
                         SystemSettingsButton()
@@ -497,6 +512,7 @@ struct QRScannerScreen: View {
                 .frame(width: 240, height: 240)
                 .shadow(color: .black.opacity(0.3), radius: 12)
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
             if showsZoomHUD {
                 VStack {
@@ -525,6 +541,16 @@ struct QRScannerScreen: View {
         }
         .onDisappear {
             zoomHUDTask?.cancel()
+        }
+        .onChange(of: failureMessage) { _, message in
+            if let message {
+                AccessibilityAnnouncement.announce(message)
+            }
+        }
+        .onChange(of: isRecognizingImage) { _, recognizing in
+            if recognizing {
+                AccessibilityAnnouncement.announce("正在识别图片中的二维码")
+            }
         }
         .onAppear {
             #if targetEnvironment(simulator)
@@ -569,6 +595,10 @@ struct QRManualInputSheet: View {
     @State private var manualCode = ""
     @FocusState private var isManualCodeFocused: Bool
 
+    private var trimmedCode: String {
+        manualCode.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -579,12 +609,13 @@ struct QRManualInputSheet: View {
                 }
                 Section {
                     Button("使用此内容") {
-                        let code = manualCode.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !code.isEmpty else { return }
+                        guard !trimmedCode.isEmpty else { return }
                         isManualCodeFocused = false
                         dismiss()
-                        onCode(code)
+                        onCode(trimmedCode)
                     }
+                    .disabled(trimmedCode.isEmpty)
+                    .accessibilityHint(trimmedCode.isEmpty ? "请先输入二维码内容" : "使用输入内容继续")
                 }
             }
             .scrollDismissesKeyboard(.immediately)

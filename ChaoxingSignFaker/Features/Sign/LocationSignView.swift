@@ -9,6 +9,7 @@ struct LocationSignView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flow: SignFlowModel?
     @State private var camera: MapCameraPosition = .automatic
     @State private var locationService = LocationService()
@@ -16,6 +17,7 @@ struct LocationSignView: View {
     @State private var showAccountSheet = false
     @State private var showFaceSheet = false
     @State private var showFavorites = false
+    @State private var showLocationSearch = false
     @State private var isWaitingForCurrentLocation = false
     @State private var addressResolutionID = UUID()
 
@@ -37,6 +39,9 @@ struct LocationSignView: View {
             .padding(.vertical, 14)
         }
         .background(Color.appPage)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            pinnedPrimaryActionBar
+        }
         .navigationTitle("位置\(actionName)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -101,6 +106,11 @@ struct LocationSignView: View {
                 isWaitingForCurrentLocation = false
                 self.flow?.location = location
                 moveCamera(to: location)
+            }
+        }
+        .sheet(isPresented: $showLocationSearch) {
+            LocationSearchSheet(actionName: actionName) { item in
+                selectFromSearch(item)
             }
         }
         .sheet(item: captchaBinding) { prompt in
@@ -179,6 +189,7 @@ struct LocationSignView: View {
                                 .font(.system(size: 30))
                                 .foregroundStyle(Color.appOrange)
                                 .shadow(radius: 3)
+                                .accessibilityLabel("已选择\(actionName)位置")
                         }
                     }
                     if let target = flow.locationDetail, target.isAvailable, target.range > 0 {
@@ -199,14 +210,29 @@ struct LocationSignView: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.secondary)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 .onTapGesture { point in
                     guard let coordinate = proxy.convert(point, from: .local) else { return }
                     selectFromMap(coordinate)
                 }
+                .accessibilityLabel("\(actionName)位置地图")
+                .accessibilityHint("可点击地图选点，或使用搜索地点")
+                .accessibilityAction(named: "搜索地点") {
+                    showLocationSearch = true
+                }
             }
             .frame(height: horizontalSizeClass == .regular ? 420 : 300)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            Button {
+                showLocationSearch = true
+            } label: {
+                Label("搜索地点或地址", systemImage: "magnifyingglass")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .padding(.top, 10)
 
             HStack(spacing: 8) {
                 Button {
@@ -215,11 +241,12 @@ struct LocationSignView: View {
                     Label("定位", systemImage: "location.fill")
                         .font(.footnote.weight(.semibold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .frame(minHeight: 44)
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
 
                 Button {
                     showFavorites = true
@@ -227,11 +254,12 @@ struct LocationSignView: View {
                     Label("收藏点", systemImage: "star.fill")
                         .font(.footnote.weight(.semibold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .frame(minHeight: 44)
                         .background(Color.appElevated)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
 
                 Button {
                     if let location = flow.location {
@@ -249,12 +277,13 @@ struct LocationSignView: View {
                 } label: {
                     Image(systemName: "bookmark.fill")
                         .font(.footnote.weight(.semibold))
-                        .frame(width: 46, height: 38)
+                        .frame(width: 44, height: 44)
                         .background(Color.appOrange.opacity(0.14))
                         .foregroundStyle(Color.appOrange)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
                 .disabled(flow.location == nil || isResolvingAddress || flow.location?.address.isEmpty != false)
                 .accessibilityLabel("收藏当前位置")
             }
@@ -368,23 +397,30 @@ struct LocationSignView: View {
                 isSigning: flow.session?.isSigning ?? false,
                 onRetry: { id in flow.session?.retry(accountID: id) }
             )
+        }
+    }
 
-            SignPrimaryAction(
-                title: primaryActionTitle(flow),
-                isEnabled: flow.location != nil
-                    && !flow.selection.isEmpty
-                    && isLocationInRange(flow)
-                    && flow.canContinueSigning,
-                isLoading: flow.session?.isSigning ?? false,
-                actionName: actionName
-            ) {
-                if flow.needsFaceSelection {
-                    showFaceSheet = true
-                    return
-                }
-                flow.startOrResumeSign { account, client in
-                    let faceID = try await flow.faceObjectID(for: account, client: client)
-                    return SignPayload(location: flow.location, faceObjectID: faceID)
+    @ViewBuilder
+    private var pinnedPrimaryActionBar: some View {
+        if let flow, flow.status == .ready, !flow.isLoading, flow.errorMessage == nil {
+            PinnedPrimaryActionBar {
+                SignPrimaryAction(
+                    title: primaryActionTitle(flow),
+                    isEnabled: flow.location != nil
+                        && !flow.selection.isEmpty
+                        && isLocationInRange(flow)
+                        && flow.canContinueSigning,
+                    isLoading: flow.session?.isSigning ?? false,
+                    actionName: actionName
+                ) {
+                    if flow.needsFaceSelection {
+                        showFaceSheet = true
+                        return
+                    }
+                    flow.startOrResumeSign { account, client in
+                        let faceID = try await flow.faceObjectID(for: account, client: client)
+                        return SignPayload(location: flow.location, faceObjectID: faceID)
+                    }
                 }
             }
         }
@@ -459,11 +495,21 @@ struct LocationSignView: View {
         Task { await resolveAddress(for: location) }
     }
 
+    private func selectFromSearch(_ item: MKMapItem) {
+        isWaitingForCurrentLocation = false
+        let mapCoordinate = item.placemark.coordinate
+        let bd = CoordinateConverter.mapKitToBD09(mapCoordinate)
+        let title = item.placemark.title ?? item.name ?? "搜索选定位置"
+        let location = SignLocation(latitude: bd.latitude, longitude: bd.longitude, address: title)
+        flow?.location = location
+        moveCamera(to: location)
+    }
+
     private func moveCamera(to location: SignLocation) {
         let coordinate = CoordinateConverter.bd09ToMapKit(
             CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
         )
-        withAnimation(.easeInOut(duration: 0.3)) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
             camera = .region(MKCoordinateRegion(
                 center: coordinate,
                 span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006)
@@ -535,6 +581,133 @@ struct FavoriteLocationPicker: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
                 }
+            }
+        }
+    }
+}
+
+struct LocationSearchSheet: View {
+    let actionName: String
+    let onSelect: (MKMapItem) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [MKMapItem] = []
+    @State private var isSearching = false
+    @State private var hasSearched = false
+    @State private var errorMessage: String?
+    @State private var searchTask: Task<Void, Never>?
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isSearching {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在搜索地点")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage {
+                    ContentUnavailableView(
+                        "搜索失败",
+                        systemImage: "wifi.exclamationmark",
+                        description: Text(errorMessage)
+                    )
+                } else if !hasSearched {
+                    ContentUnavailableView(
+                        "搜索地点",
+                        systemImage: "magnifyingglass",
+                        description: Text("输入地点、地址或地标名称，然后点击搜索")
+                    )
+                } else if results.isEmpty {
+                    ContentUnavailableView(
+                        "没有找到地点",
+                        systemImage: "mappin.slash",
+                        description: Text("换个关键词或补充城市、街道后再试")
+                    )
+                } else {
+                    List(results.indices, id: \.self) { index in
+                        let item = results[index]
+                        Button {
+                            onSelect(item)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.name ?? "未命名地点")
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                let detail = detail(for: item)
+                                if !detail.isEmpty, detail != item.name {
+                                    Text(detail)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressableButtonStyle())
+                        .minimumHitTarget()
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .background(Color.appPage)
+            .searchable(
+                text: $query,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "搜索地点、地址或地标"
+            )
+            .onSubmit(of: .search) {
+                search()
+            }
+            .navigationTitle("选择\(actionName)位置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onDisappear {
+            searchTask?.cancel()
+        }
+    }
+
+    private func detail(for item: MKMapItem) -> String {
+        item.placemark.title ?? ""
+    }
+
+    private func search() {
+        let keyword = trimmedQuery
+        guard !keyword.isEmpty else { return }
+        searchTask?.cancel()
+        isSearching = true
+        hasSearched = true
+        errorMessage = nil
+        searchTask = Task {
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = keyword
+            do {
+                let response = try await MKLocalSearch(request: request).start()
+                guard !Task.isCancelled else { return }
+                results = response.mapItems
+                isSearching = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                results = []
+                errorMessage = "无法连接地图服务，请检查网络后重试"
+                isSearching = false
             }
         }
     }

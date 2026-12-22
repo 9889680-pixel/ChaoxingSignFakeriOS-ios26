@@ -13,6 +13,7 @@ struct SettingsView: View {
     }
 
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showLogoutAlert = false
     @State private var preset: ClientPreset = .standard
     @State private var customUA = ""
@@ -26,7 +27,6 @@ struct SettingsView: View {
             VStack(spacing: 16) {
                 signPreferences
                 forceSignCard
-                appearanceCard
                 clientCard
                 statisticsCard
                 imageCacheCard
@@ -66,7 +66,7 @@ struct SettingsView: View {
             } label: {
                 settingsRow(icon: "star.fill", color: Color(uiColor: .secondaryLabel), title: "收藏位置", detail: "\(app.favoriteLocations.count) 个")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
 
             if let phone = app.client?.phoneNumber {
                 NavigationLink {
@@ -74,7 +74,7 @@ struct SettingsView: View {
                 } label: {
                     settingsRow(icon: "person.crop.square", color: Color(uiColor: .secondaryLabel), title: "我的人脸照片", detail: "\(app.faces(for: phone).count)/5")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
             }
         }
         .card()
@@ -95,22 +95,6 @@ struct SettingsView: View {
                 }
             }
             .tint(.appOrange)
-        }
-        .card()
-    }
-
-    private var appearanceCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "外观")
-            Picker("外观", selection: Binding(
-                get: { app.appearance },
-                set: { app.setAppearance($0) }
-            )) {
-                ForEach(AppAppearance.allCases) { item in
-                    Text(item.title).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
         }
         .card()
     }
@@ -174,13 +158,14 @@ struct SettingsView: View {
     private var statisticsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "本地统计", subtitle: "仅保存在本机，不会上传")
-            HStack(spacing: 8) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 140 : 72), spacing: 8)],
+                spacing: 8
+            ) {
                 statItem("位置", app.data.analysis.locationSign, .appTeal)
                 statItem("二维码", app.data.analysis.qrCodeSign, .appPurple)
                 statItem("拍照", app.data.analysis.photoSign, .appOrange)
                 statItem("签到码", app.data.analysis.passwordSign, .appSuccess)
-            }
-            HStack(spacing: 8) {
                 statItem("手势", app.data.analysis.gestureSign, .appWarning)
                 statItem("代签", app.data.analysis.otherUserSign, .appDanger)
                 statItem("总计", app.data.analysis.total, .primary)
@@ -246,17 +231,17 @@ struct SettingsView: View {
             } label: {
                 settingsRow(icon: "arrow.triangle.2.circlepath", color: Color(uiColor: .secondaryLabel), title: "检查更新", detail: "当前 \(AppInfo.version)")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
 
             Link(destination: URL(string: "https://github.com/whohhnb/ChaoxingSignFakeriOS")!) {
                 settingsRow(icon: "chevron.left.forwardslash.chevron.right", color: Color(uiColor: .secondaryLabel), title: "源代码", detail: "本项目")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
 
             Link(destination: URL(string: "https://github.com/aquamarine5/ChaoxingSignFaker")!) {
                 settingsRow(icon: "link", color: Color(uiColor: .secondaryLabel), title: "上游仓库", detail: "GitHub")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
 
             Text("iOS 版本为独立 SwiftUI 重写实现。原 Android 版使用 AGPL-3.0 许可证；本实现同样遵循该许可证。应用不接入业务统计 SDK；IM 使用环信官方 SDK。")
                 .font(.caption2)
@@ -278,21 +263,48 @@ struct SettingsView: View {
                 .background(Color.appCard)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        .buttonStyle(PressableButtonStyle())
     }
 
+    @ViewBuilder
     private func settingsRow(icon: String, color: Color, title: String, detail: String) -> some View {
-        HStack(spacing: 10) {
-            IconBadge(icon: icon, color: color)
-            Text(title)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.primary)
-            Spacer()
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    IconBadge(icon: icon, color: color)
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 44)
+            }
+            .minimumHitTarget()
+        } else {
+            HStack(spacing: 10) {
+                IconBadge(icon: icon, color: color)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .minimumHitTarget()
         }
     }
 
