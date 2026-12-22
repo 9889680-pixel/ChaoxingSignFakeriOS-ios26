@@ -1,7 +1,14 @@
 import AVFoundation
+import CoreLocation
 import PhotosUI
 import SwiftUI
 import Observation
+
+private enum QRCodeLocationSource: Equatable {
+    case saved
+    case target
+    case current
+}
 
 struct QRCodeSignView: View {
     let destination: SignDestination?
@@ -17,7 +24,7 @@ struct QRCodeSignView: View {
     @State private var qrExpired = false
     @State private var showAccountSheet = false
     @State private var showFaceSheet = false
-    @State private var locationService = LocationService()
+    @StateObject private var locationService = LocationService()
     @State private var errorMessage: String?
     @State private var isLiveScanning = false
     @State private var liveFeed = QRPayloadFeed()
@@ -48,6 +55,8 @@ struct QRCodeSignView: View {
     @State private var pendingContinuousAfterFace = false
     @State private var preselectedAccountIDs: Set<String> = []
     @State private var hasInitializedPreselection = false
+    @State private var qrLocationSource: QRCodeLocationSource?
+    @State private var qrSavedLocation: StoredLocation?
 
     private var actionName: String {
         (activeDestination ?? destination)?.actionName ?? "签到"
@@ -111,7 +120,9 @@ struct QRCodeSignView: View {
             initializePreselectionIfNeeded()
             await runPreflight()
             flow?.ensureActivityRefresh()
-            if let flow, flow.signInfo.intValue("ifopenAddress") == 1 {
+            if let flow,
+               flow.signInfo.intValue("ifopenAddress") == 1,
+               qrLocationSource == .current {
                 locationService.start()
             }
         }
@@ -158,17 +169,20 @@ struct QRCodeSignView: View {
         .onChange(of: locationService.updateToken) { _, _ in
             guard let flow,
                   flow.signInfo.intValue("ifopenAddress") == 1,
+                  qrLocationSource == .current,
+                  isLocationAuthorized,
                   let coordinate = locationService.currentBD09 else { return }
+            let address = locationService.currentAddress.isEmpty
+                ? coordinateText(latitude: coordinate.latitude, longitude: coordinate.longitude)
+                : locationService.currentAddress
             flow.location = SignLocation(
                 latitude: coordinate.latitude,
                 longitude: coordinate.longitude,
-                address: locationService.currentAddress
+                address: address
             )
-            if awaitingContinuousStart, let destination = activeDestination {
+            if awaitingContinuousStart, !qrExpired, let destination = activeDestination {
                 awaitingContinuousStart = false
                 startContinuous(flow, destination: destination)
-            } else if (flow.session?.rows.isEmpty ?? true), let destination = activeDestination {
-                beginSigningIfPossible(flow, destination: destination)
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -177,6 +191,9 @@ struct QRCodeSignView: View {
                     Task { await flow.refreshActivityStatus() }
                 } else if preflightDone {
                     Task { await refreshPreflightStatus() }
+                }
+                if qrLocationSource == .current {
+                    locationService.start()
                 }
             }
             guard phase == .active,
@@ -528,7 +545,7 @@ struct QRCodeSignView: View {
             }
             Text("扫描老师展示的\(actionName)二维码")
                 .font(.system(.headline, design: .rounded))
-            Text("普通扫码可在扫码页顶部选择账号，连续扫码模式可在下方列表选择账号；默认全选，可按需取消。扫描后按已选账号批量\(actionName)。")
+            Text("普通扫码可在扫码页顶部选择账号，连续扫码模式可在下方列表选择账号；默认全选，可按需取消。扫描后按已选账号批量\(actionName)，需要定位的活动会先确认位置。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -564,7 +581,7 @@ struct QRCodeSignView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.appTeal)
             }
-            Text("选择要\(actionName)的账号，扫描第一张有效二维码后会自动为已选账号开始批量\(actionName)，并保持取景直到退出或活动结束。")
+            Text("选择要\(actionName)的账号，扫描第一张有效二维码后会为已选账号开始批量\(actionName)，并保持取景直到退出或活动结束；需要定位的活动会先确认位置。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -717,15 +734,7 @@ struct QRCodeSignView: View {
             .card(padding: 12)
 
             if flow.signInfo.intValue("ifopenAddress") == 1 {
-                HStack(spacing: 10) {
-                    IconBadge(icon: "location.fill", color: .appTeal)
-                    Text(flow.location?.address ?? "正在获取当前位置")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    Spacer()
-                }
-                .card(padding: 12)
+                qrLocationCard(flow)
             }
 
             SignAccountsSection(
@@ -786,6 +795,190 @@ struct QRCodeSignView: View {
                 Button("扫描新的二维码") { resetForNewQRCode() }
                     .buttonStyle(SecondaryButtonStyle())
             }
+        }
+    }
+
+    private func qrLocationCard(_ flow: SignFlowModel) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconBadge(icon: "location.fill", color: .appTeal)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(qrLocationTitle)
+                        .font(.subheadline.weight(.semibold))
+                    Text(qrLocationAddress(flow))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                Menu {
+                    if qrSavedLocation != nil {
+                        Button("使用上次位置") {
+                            selectQRCodeLocation(.saved, flow: flow)
+                        }
+                    }
+                    if let target = flow.locationDetail, target.isAvailable {
+                        Button("使用活动目标点") {
+                            selectQRCodeLocation(.target, flow: flow)
+                        }
+                    }
+                    Button("使用当前位置") {
+                        selectQRCodeLocation(.current, flow: flow)
+                    }
+                } label: {
+                    Label("切换", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.footnote.weight(.semibold))
+                }
+                .disabled(flow.session?.rows.isEmpty == false || flow.session?.isSigning == true || isLiveScanning)
+            }
+            if qrLocationSource == .current,
+               locationService.authorizationStatus == .denied || locationService.authorizationStatus == .restricted {
+                HStack(spacing: 8) {
+                    Text("定位权限未开启，无法使用当前位置")
+                        .font(.caption)
+                        .foregroundStyle(Color.appDanger)
+                    Spacer(minLength: 0)
+                    SystemSettingsButton()
+                }
+            }
+        }
+        .card(padding: 12)
+    }
+
+    private var qrLocationTitle: String {
+        switch qrLocationSource {
+        case .saved: return "使用上次位置"
+        case .target: return "使用活动目标点"
+        case .current: return "使用当前位置"
+        case .none: return "未选择位置"
+        }
+    }
+
+    private func qrLocationAddress(_ flow: SignFlowModel) -> String {
+        switch qrLocationSource {
+        case .saved:
+            guard let saved = qrSavedLocation else { return "未选择位置" }
+            if !saved.address.isEmpty { return saved.address }
+            if !saved.label.isEmpty { return saved.label }
+            return coordinateText(latitude: saved.latitude, longitude: saved.longitude)
+        case .target:
+            guard let target = flow.locationDetail, target.isAvailable else { return "未选择位置" }
+            let text = flow.signInfo.stringValue("locationText")
+            return text.isEmpty ? coordinateText(latitude: target.latitude, longitude: target.longitude) : text
+        case .current:
+            if locationService.authorizationStatus == .denied || locationService.authorizationStatus == .restricted {
+                return "定位权限未开启"
+            }
+            if !isLocationAuthorized {
+                return "正在获取当前位置"
+            }
+            if !locationService.currentAddress.isEmpty { return locationService.currentAddress }
+            if let coordinate = locationService.currentBD09 {
+                return coordinateText(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            }
+            return "正在获取当前位置"
+        case .none:
+            return "未选择位置"
+        }
+    }
+
+    private func coordinateText(latitude: Double, longitude: Double) -> String {
+        String(format: "%.5f, %.5f", latitude, longitude)
+    }
+
+    private var isLocationAuthorized: Bool {
+        locationService.authorizationStatus == .authorizedWhenInUse
+            || locationService.authorizationStatus == .authorizedAlways
+    }
+
+    private func configureQRCodeLocation(_ flow: SignFlowModel) {
+        guard flow.signInfo.intValue("ifopenAddress") == 1 else {
+            qrLocationSource = nil
+            qrSavedLocation = nil
+            flow.location = nil
+            locationService.stop()
+            return
+        }
+        let target = flow.locationDetail
+        let saved = app.rememberedLocation(classId: flow.destination.classId)
+        let validSaved = saved.flatMap { location -> StoredLocation? in
+            guard let target, target.isAvailable, target.range > 0 else { return location }
+            let distance = CoordinateConverter.distance(
+                from: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude),
+                to: CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)
+            )
+            return distance <= Double(target.range) ? location : nil
+        }
+        qrSavedLocation = validSaved
+        if validSaved != nil {
+            applyQRCodeLocation(.saved, flow: flow)
+        } else if let target, target.isAvailable {
+            applyQRCodeLocation(.target, flow: flow)
+        } else {
+            applyQRCodeLocation(.current, flow: flow)
+        }
+    }
+
+    private func applyQRCodeLocation(_ source: QRCodeLocationSource, flow: SignFlowModel) {
+        qrLocationSource = source
+        switch source {
+        case .saved:
+            locationService.stop()
+            if let saved = qrSavedLocation {
+                let address = !saved.address.isEmpty
+                    ? saved.address
+                    : (!saved.label.isEmpty ? saved.label : coordinateText(latitude: saved.latitude, longitude: saved.longitude))
+                flow.location = SignLocation(
+                    latitude: saved.latitude,
+                    longitude: saved.longitude,
+                    address: address
+                )
+            } else {
+                flow.location = nil
+            }
+        case .target:
+            locationService.stop()
+            if let target = flow.locationDetail, target.isAvailable {
+                let text = flow.signInfo.stringValue("locationText")
+                let address = text.isEmpty ? coordinateText(latitude: target.latitude, longitude: target.longitude) : text
+                flow.location = SignLocation(
+                    latitude: target.latitude,
+                    longitude: target.longitude,
+                    address: address
+                )
+            } else {
+                flow.location = nil
+            }
+        case .current:
+            if isLocationAuthorized, let coordinate = locationService.currentBD09 {
+                let address = locationService.currentAddress.isEmpty
+                    ? coordinateText(latitude: coordinate.latitude, longitude: coordinate.longitude)
+                    : locationService.currentAddress
+                flow.location = SignLocation(
+                    latitude: coordinate.latitude,
+                    longitude: coordinate.longitude,
+                    address: address
+                )
+            } else {
+                flow.location = nil
+            }
+            locationService.start()
+        }
+    }
+
+    private func selectQRCodeLocation(_ source: QRCodeLocationSource, flow: SignFlowModel) {
+        guard flow.session?.rows.isEmpty != false,
+              flow.session?.isSigning != true,
+              !isLiveScanning else { return }
+        applyQRCodeLocation(source, flow: flow)
+        guard awaitingContinuousStart, let destination = activeDestination else { return }
+        guard !qrExpired else {
+            awaitingContinuousStart = false
+            return
+        }
+        if flow.location != nil {
+            awaitingContinuousStart = false
+            startContinuous(flow, destination: destination)
         }
     }
 
@@ -893,6 +1086,7 @@ struct QRCodeSignView: View {
 
     private func startContinuous(_ flow: SignFlowModel, destination: SignDestination) {
         guard let payload, !payload.isStatic else { return }
+        guard !qrExpired else { return }
         if flow.needsFaceSelection {
             pendingContinuousAfterFace = true
             showFaceSheet = true
@@ -916,13 +1110,14 @@ struct QRCodeSignView: View {
         liveError = nil
         qrExpired = false
         isLiveScanning = true
+        let signLocation = flow.location
         flow.session?.qrPayloadProvider = { expired in
             await liveFeed.waitForFresh(excluding: expired?.enc)
         }
         let input: @MainActor (AccountChoice, ChaoxingClient) async throws -> SignPayload = { account, client in
             let faceID = try await flow.faceObjectID(for: account, client: client)
             return SignPayload(
-                location: flow.location,
+                location: signLocation,
                 faceObjectID: faceID,
                 qrPayload: liveFeed.latest ?? payload
             )
@@ -1092,21 +1287,15 @@ struct QRCodeSignView: View {
                 payload = nil
                 coordinator.holder = nil
                 qrExpired = false
+                qrLocationSource = nil
+                qrSavedLocation = nil
+                locationService.stop()
                 errorMessage = loadError
                 pendingForOthers = shouldContinueForOthers
                 restoreContinuousWaiting(shouldContinue)
                 return
             }
-            if model.signInfo.intValue("ifopenAddress") == 1 {
-                locationService.start()
-            }
-            if model.signInfo.intValue("ifopenAddress") == 1, let coordinate = locationService.currentBD09 {
-                model.location = SignLocation(
-                    latitude: coordinate.latitude,
-                    longitude: coordinate.longitude,
-                    address: locationService.currentAddress
-                )
-            }
+            configureQRCodeLocation(model)
             let wasAlreadySigned = model.status == .alreadySigned
             if wasAlreadySigned {
                 model.allowSignForOthers()
@@ -1122,7 +1311,9 @@ struct QRCodeSignView: View {
             if shouldContinue {
                 if parsed.isStatic {
                     app.toast = ToastMessage(text: "静态二维码不支持连续扫码，请扫描动态二维码", isError: true)
-                } else if model.status == .ready, !model.selection.isEmpty {
+                } else if model.status == .ready,
+                          !model.selection.isEmpty,
+                          model.signInfo.intValue("ifopenAddress") != 1 {
                     startContinuous(model, destination: resolved)
                 }
             } else {
@@ -1148,13 +1339,11 @@ struct QRCodeSignView: View {
     private func beginSigningIfPossible(_ flow: SignFlowModel, destination: SignDestination) {
         guard flow.status == .ready,
               !qrExpired,
+              flow.signInfo.intValue("ifopenAddress") != 1,
               !flow.selection.isEmpty,
               flow.session?.rows.isEmpty ?? true else { return }
         if flow.needsFaceSelection {
             showFaceSheet = true
-            return
-        }
-        if flow.signInfo.intValue("ifopenAddress") == 1, flow.location == nil {
             return
         }
         start(flow, destination: destination)
@@ -1175,11 +1364,12 @@ struct QRCodeSignView: View {
             return
         }
         let holder = QRPayloadHolder(payload: payload)
+        let signLocation = flow.location
         coordinator.holder = holder
         flow.startSign { account, client in
             let faceID = try await flow.faceObjectID(for: account, client: client)
             return SignPayload(
-                location: flow.location,
+                location: signLocation,
                 faceObjectID: faceID,
                 qrPayload: holder.payload
             )
@@ -1231,6 +1421,9 @@ struct QRCodeSignView: View {
         pendingForOthers = false
         isLiveScanning = false
         awaitingContinuousStart = false
+        qrLocationSource = nil
+        qrSavedLocation = nil
+        locationService.stop()
         errorMessage = nil
         photoError = nil
         showCodeSelection = false

@@ -220,7 +220,8 @@ final class SignSession {
                     payload: payload,
                     index: index
                 )
-                if destination.kind == .location, let location = payload.location {
+                if (destination.kind == .location || destination.kind == .qrCode),
+                   let location = payload.location {
                     app.rememberLocation(
                         location.storedLocation,
                         classId: destination.classId,
