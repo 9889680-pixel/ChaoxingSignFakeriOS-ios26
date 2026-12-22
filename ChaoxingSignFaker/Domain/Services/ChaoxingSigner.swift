@@ -208,7 +208,10 @@ final class ChaoxingSigner {
         if analyze, !destination.isOldSignVersion {
             try await postAnalysis()
         }
-        let attendance = Self.officialAttendance(in: body)
+        var attendance = Self.officialAttendance(in: body)
+        if attendance == .earlyLeave, !destination.isSignOut, Self.isSignOutPending(in: body) {
+            attendance = .pendingSignOut
+        }
         if attendance == .expired {
             return SignPrecheck(status: .expired, attendance: attendance)
         }
@@ -260,6 +263,13 @@ final class ChaoxingSigner {
             return status
         }
         return nil
+    }
+
+    private static func isSignOutPending(in body: String) -> Bool {
+        guard firstCapture(#"openSignOutFlag\D{0,4}(\d+)"#, in: body) == "1",
+              let value = firstCapture(#"signOutAbsoluteTime\D{0,4}(\d+)"#, in: body),
+              let signOutTime = Int64(value) else { return false }
+        return Int64(Date().timeIntervalSince1970 * 1000) < signOutTime
     }
 
     private static func vueAttendance(in body: String) -> AttendanceStatus? {

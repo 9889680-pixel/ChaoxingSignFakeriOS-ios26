@@ -97,7 +97,7 @@ struct SignNotReadyView: View {
             switch officialStatus {
             case .absent: return "xmark.circle.fill"
             case .expired: return "clock.badge.xmark"
-            case .late, .earlyLeave: return "clock.fill"
+            case .late, .earlyLeave, .pendingSignOut: return "clock.fill"
             case .sickLeave, .personalLeave, .officialLeave, .leave:
                 return "calendar.badge.exclamationmark"
             case .unsigned: return "minus.circle"
@@ -111,7 +111,7 @@ struct SignNotReadyView: View {
         if let officialStatus {
             switch officialStatus {
             case .absent, .expired: return Color.appDanger
-            case .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave, .leave:
+            case .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave, .leave, .pendingSignOut:
                 return Color.appOrange
             case .unsigned: return .secondary
             default: break
@@ -124,6 +124,7 @@ struct SignNotReadyView: View {
         if let officialStatus {
             switch officialStatus {
             case .absent, .expired, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave,
+                 .pendingSignOut,
                  .leave:
                 return officialStatus.title
             case .unsigned:
@@ -143,6 +144,8 @@ struct SignNotReadyView: View {
             switch officialStatus {
             case .absent, .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave, .leave:
                 return "平台考勤记录为\(officialStatus.title)。"
+            case .pendingSignOut:
+                return "平台已记录签到，签退活动尚未开始。"
             case .expired:
                 return "平台考勤记录为已过期。"
             case .unsigned:

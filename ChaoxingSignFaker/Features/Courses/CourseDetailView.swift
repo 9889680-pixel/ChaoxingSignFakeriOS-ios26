@@ -291,6 +291,8 @@ struct ActivityRow: View {
             return activity.isSignOut ? "未签退" : "未签到"
         case .pending:
             return activity.isSignOut ? "待签退" : "待签到"
+        case .pendingSignOut:
+            return "待签退"
         case .unknown:
             return "考勤未同步"
         }
@@ -300,7 +302,7 @@ struct ActivityRow: View {
         switch attendance {
         case .attended: return .appSuccess
         case .absent, .expired: return .appDanger
-        case .earlyLeave, .late, .sickLeave, .personalLeave, .officialLeave, .pending:
+        case .earlyLeave, .late, .sickLeave, .personalLeave, .officialLeave, .pending, .pendingSignOut:
             return .appOrange
         case .leave: return .appOrange
         case .unsigned: return .secondary

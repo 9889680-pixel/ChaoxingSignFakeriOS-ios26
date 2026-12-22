@@ -359,6 +359,7 @@ enum AttendanceStatus: String, Codable {
     case leave
     case unsigned
     case pending
+    case pendingSignOut
     case unknown
 
     var title: String {
@@ -374,6 +375,7 @@ enum AttendanceStatus: String, Codable {
         case .leave: return "请假"
         case .unsigned: return "未签到"
         case .pending: return "待签到"
+        case .pendingSignOut: return "待签退"
         case .unknown: return "考勤未同步"
         }
     }
