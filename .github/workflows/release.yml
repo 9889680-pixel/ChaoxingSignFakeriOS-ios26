@@ -134,15 +134,15 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${ASSETS[@]}" --clobber
             if [ "$PRERELEASE" = "true" ]; then
-              gh release edit "$GITHUB_REF_NAME" --prerelease --notes "$BODY"
+              gh release edit "$GITHUB_REF_NAME" --prerelease
             else
-              gh release edit "$GITHUB_REF_NAME" --latest --notes "$BODY"
+              gh release edit "$GITHUB_REF_NAME" --latest
             fi
           else
             if [ "$PRERELEASE" = "true" ]; then
-              gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$BODY" --target "$GITHUB_SHA" --prerelease
+              gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --notes "$BODY" --target "$GITHUB_SHA" --prerelease
             else
-              gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$BODY" --target "$GITHUB_SHA" --latest
+              gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --notes "$BODY" --target "$GITHUB_SHA" --latest
             fi
             gh release upload "$GITHUB_REF_NAME" "${ASSETS[@]}" --clobber
           fi
