@@ -1,63 +1,102 @@
 import SwiftUI
-import UIKit
-import QuartzCore
 
-/// iOS 26 native Liquid Glass tab bar (iOS 18+ `Tab` API).
-/// Tab switches get Coda's CATransition push on the tab pages so the native
-/// bar stays put while pages slide in from the side of the tapped item.
+/// Mirrors Coda's custom phone tab interface: three always-mounted pages in a
+/// horizontal push transition, with a full-width floating glass bar that stays put.
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var pagerTab: AppTab = .sign
+    @State private var leavingTab: AppTab?
+    @State private var slideCount = 0
+
     var body: some View {
-        tabView
-            .tint(.appAccent)
+        ZStack {
+            tabPages
+                // Keep scroll content clear of the floating Coda-style bar.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: CodaTabBar.clearance)
+                }
+        }
+        .overlay(alignment: .bottom) {
+            // A flexible overlay that ignores the bottom safe area so the bar
+            // sits 24pt above the physical edge (lower than the 40pt native gap).
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                CodaTabBar(selection: tabSelection)
+                    .padding(.horizontal, CodaTabBar.horizontalMargin)
+                    .padding(.bottom, CodaTabBar.bottomMargin)
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .onAppear {
+            pagerTab = app.selectedTab
+        }
+        .onChange(of: app.selectedTab) { _, newValue in
+            // Keep external selections (login/logout) in sync without a push.
+            if pagerTab != newValue {
+                pagerTab = newValue
+                leavingTab = nil
+            }
+        }
     }
 
+    /// Coda's `tabSelection`: every switch pushes the next page in from the
+    /// side its bar item lies on, while the floating bar stays put.
     private var tabSelection: Binding<AppTab> {
         Binding(
             get: { app.selectedTab },
-            set: { newValue in
-                let from = app.selectedTab
-                guard newValue != from else { return }
-                let forward = Self.order(of: newValue) > Self.order(of: from)
-                app.selectedTab = newValue
-                if !reduceMotion {
-                    MainActor.assumeIsolated {
-                        NativeTabPush.push(forward: forward)
-                    }
-                }
-            }
+            set: { newValue in selectTab(newValue) }
         )
     }
 
-    @ViewBuilder
-    private var tabView: some View {
-        if #available(iOS 18.0, *) {
-            TabView(selection: tabSelection) {
-                Tab("签到", systemImage: "checklist", value: AppTab.sign) {
-                    SignTabContent()
-                }
-                Tab("代签", systemImage: "person.2.fill", value: AppTab.otherUsers) {
-                    OtherUsersTabContent()
-                }
-                Tab("设置", systemImage: "gearshape.fill", value: AppTab.settings) {
-                    SettingsTabContent()
-                }
-            }
-        } else {
-            TabView(selection: tabSelection) {
-                SignTabContent()
-                    .tabItem { Label("签到", systemImage: "checklist") }
-                    .tag(AppTab.sign)
-                OtherUsersTabContent()
-                    .tabItem { Label("代签", systemImage: "person.2.fill") }
-                    .tag(AppTab.otherUsers)
-                SettingsTabContent()
-                    .tabItem { Label("设置", systemImage: "gearshape.fill") }
-                    .tag(AppTab.settings)
-            }
+    private func selectTab(_ tab: AppTab) {
+        let from = app.selectedTab
+        guard tab != from else { return }
+        leavingTab = from
+        let animation = reduceMotion ? nil : AppAnimationTokens.pageSlide
+        withAnimation(animation) {
+            app.selectedTab = tab
+            pagerTab = tab
         }
+
+        slideCount += 1
+        let count = slideCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppAnimationTokens.pageSlideDuration + 0.3) {
+            guard count == slideCount else { return }
+            leavingTab = nil
+        }
+    }
+
+    @ViewBuilder
+    private var tabPages: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+            ZStack {
+                page(.sign, width: width) { SignTabContent() }
+                page(.otherUsers, width: width) { OtherUsersTabContent() }
+                page(.settings, width: width) { SettingsTabContent() }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+
+    /// Every tab stays mounted. The shown one sits in place and the others wait
+    /// off to the side their bar item lies on, so switching pushes one out as
+    /// the next comes in.
+    @ViewBuilder
+    private func page<Content: View>(
+        _ tab: AppTab,
+        width: CGFloat,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        let isShown = pagerTab == tab
+        let side: CGFloat = Self.order(of: tab) < Self.order(of: pagerTab) ? -1 : 1
+        content()
+            .offset(x: isShown ? 0 : side * width)
+            .opacity(isShown || leavingTab == tab ? 1 : 0)
+            .allowsHitTesting(app.selectedTab == tab)
+            .zIndex(isShown ? 1 : 0)
     }
 
     private static func order(of tab: AppTab) -> Int {
@@ -77,47 +116,120 @@ enum AppAnimationTokens {
     }
 }
 
-/// Native TabView returns its pages instantly when selected. Adding a push
-/// CATransition to the tab controller's page container slides them left/right
-/// while the system glass tab bar remains fixed.
-@MainActor
-private enum NativeTabPush {
-    static func push(forward: Bool) {
-        guard let container = pageContainer() else { return }
-        let transition = CATransition()
-        transition.type = .push
-        transition.subtype = forward ? .fromRight : .fromLeft
-        transition.duration = AppAnimationTokens.pageSlideDuration
-        transition.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
-        container.layer.add(transition, forKey: "coda.tabPush")
+/// Coda-style full-width floating glass tab bar.
+/// The reference draws a 12pt inset capsule, 64pt tall (56pt content + 4pt
+/// inner inset), sitting 24pt above the physical bottom edge in screenshots.
+private struct CodaTabBar: View {
+    struct Item: Identifiable {
+        let tab: AppTab
+        let title: String
+        let icon: String
+        var id: AppTab { tab }
     }
 
-    /// The tab controller's child holding the pages, found by layout rather
-    /// than the shown page (the next page may not be inserted yet).
-    private static func pageContainer() -> UIView? {
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .filter(\.isKeyWindow)
-        for window in windows {
-            guard let controller = tabBarController(in: window.rootViewController) else { continue }
-            let container = controller.view.subviews.first { view in
-                !view.isHidden
-                    && view.bounds.size == controller.view.bounds.size
-                    && !controller.tabBar.isDescendant(of: view)
+    /// 64pt bar + bottom gap; scroll content uses 70pt clearance so the last
+    /// row can rest just above the bar.
+    static let clearance: CGFloat = 70
+    static let horizontalMargin: CGFloat = 12
+    static let bottomMargin: CGFloat = 24
+
+    private static let items: [Item] = [
+        Item(tab: .sign, title: "签到", icon: "checklist"),
+        Item(tab: .otherUsers, title: "代签", icon: "person.2.fill"),
+        Item(tab: .settings, title: "设置", icon: "gearshape.fill")
+    ]
+
+    @Binding var selection: AppTab
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dragX: CGFloat?
+    @State private var isDragging = false
+
+    private let innerInset: CGFloat = 4
+    private let contentHeight: CGFloat = 56
+    private var settle: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 0.82)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let count = max(Self.items.count, 1)
+            let cellW = max(geo.size.width, 1) / CGFloat(count)
+            let selectedIndex = Self.items.firstIndex { $0.tab == selection } ?? 0
+            let restX = cellW * (CGFloat(selectedIndex) + 0.5)
+            let pillX = isDragging
+                ? min(max(dragX ?? restX, cellW / 2), geo.size.width - cellW / 2)
+                : restX
+
+            ZStack(alignment: .leading) {
+                selectionPill
+                    .frame(width: max(cellW - 8, 1), height: contentHeight)
+                    .position(x: pillX, y: geo.size.height / 2)
+
+                ForEach(Array(Self.items.enumerated()), id: \.element.id) { index, item in
+                    Button {
+                        guard selection != item.tab else { return }
+                        withAnimation(settle) { selection = item.tab }
+                    } label: {
+                        itemLabel(item)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(selection == item.tab ? .isSelected : [])
+                    .frame(width: cellW, height: contentHeight)
+                    .position(x: cellW * (CGFloat(index) + 0.5), y: geo.size.height / 2)
+                }
             }
-            return container
+            .contentShape(Rectangle())
+            .simultaneousGesture(dragGesture(cellW: cellW, count: count))
         }
-        return nil
+        .frame(height: contentHeight)
+        .padding(innerInset)
+        .glassCapsule(interactive: true)
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: 12, y: 4)
     }
 
-    private static func tabBarController(in controller: UIViewController?) -> UITabBarController? {
-        guard let controller else { return nil }
-        if let tabs = controller as? UITabBarController { return tabs }
-        for child in controller.children {
-            if let tabs = tabBarController(in: child) { return tabs }
+    private var selectionPill: some View {
+        Capsule(style: .continuous)
+            .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.075))
+    }
+
+    private func itemLabel(_ item: Item) -> some View {
+        let isSelected = selection == item.tab
+        return VStack(spacing: 3) {
+            Image(systemName: item.icon)
+                .font(.system(size: 23, weight: .semibold))
+                .symbolVariant(.fill)
+            Text(item.title)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
         }
-        return nil
+        .foregroundStyle(isSelected ? Color.appAccent : Color.primary.opacity(0.8))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+    }
+
+    private func dragGesture(cellW: CGFloat, count: Int) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height), !Self.items.isEmpty else { return }
+                if !isDragging && abs(value.translation.width) < 8 { return }
+                isDragging = true
+                dragX = value.location.x
+                let index = min(max(Int(value.location.x / cellW), 0), count - 1)
+                let tab = Self.items[index].tab
+                if tab != selection { selection = tab }
+            }
+            .onEnded { value in
+                guard isDragging, !Self.items.isEmpty else { return }
+                let index = min(max(Int(value.location.x / cellW), 0), count - 1)
+                let tab = Self.items[index].tab
+                withAnimation(settle) {
+                    selection = tab
+                    dragX = nil
+                    isDragging = false
+                }
+            }
     }
 }
 

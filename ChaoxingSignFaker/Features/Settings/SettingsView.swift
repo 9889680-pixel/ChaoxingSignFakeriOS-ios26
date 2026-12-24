@@ -30,7 +30,6 @@ struct SettingsView: View {
                 clientCard
                 statisticsCard
                 imageCacheCard
-                aboutCard
                 logoutButton
             }
             .padding(.horizontal, AppTheme.pagePadding)
@@ -220,35 +219,6 @@ struct SettingsView: View {
         imageCacheBytes = await ImagePipeline.shared.diskSize()
         isClearingImageCache = false
         app.toast = ToastMessage(text: "图片磁盘缓存已清理", isError: false)
-    }
-
-    private var aboutCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "关于")
-
-            NavigationLink {
-                UpdateView()
-            } label: {
-                settingsRow(icon: "arrow.triangle.2.circlepath", color: Color(uiColor: .secondaryLabel), title: "检查更新", detail: "当前 \(AppInfo.version)")
-            }
-            .buttonStyle(PressableButtonStyle())
-
-            Link(destination: URL(string: "https://github.com/whohhnb/ChaoxingSignFakeriOS")!) {
-                settingsRow(icon: "chevron.left.forwardslash.chevron.right", color: Color(uiColor: .secondaryLabel), title: "源代码", detail: "本项目")
-            }
-            .buttonStyle(PressableButtonStyle())
-
-            Link(destination: URL(string: "https://github.com/aquamarine5/ChaoxingSignFaker")!) {
-                settingsRow(icon: "link", color: Color(uiColor: .secondaryLabel), title: "上游仓库", detail: "GitHub")
-            }
-            .buttonStyle(PressableButtonStyle())
-
-            Text("iOS 版本为独立 SwiftUI 重写实现。原 Android 版使用 AGPL-3.0 许可证；本实现同样遵循该许可证。应用不接入业务统计 SDK；IM 使用环信官方 SDK。")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineSpacing(2)
-        }
-        .card()
     }
 
     private var logoutButton: some View {
