@@ -17,7 +17,7 @@ enum AppTheme {
     static let onAccent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? .black : .white
     })
-    static let cardRadius: CGFloat = 20
+    static let cardRadius: CGFloat = 24
     static let pagePadding: CGFloat = 16
 
     private static func adaptive(light: UInt32, dark: UInt32, lightHighContrast: UInt32, darkHighContrast: UInt32) -> Color {
@@ -63,48 +63,48 @@ struct AppBackdrop: View {
 
             if colorScheme == .dark {
                 LinearGradient(
-                    colors: [Color(red: 0.07, green: 0.08, blue: 0.11), Color(red: 0.03, green: 0.03, blue: 0.05)],
+                    colors: [Color(red: 0.045, green: 0.048, blue: 0.065), Color(red: 0.015, green: 0.015, blue: 0.022)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 RadialGradient(
-                    colors: [Color.appOrange.opacity(0.20), .clear],
-                    center: .topLeading,
-                    startRadius: 10,
-                    endRadius: 420
-                )
-                RadialGradient(
-                    colors: [Color.appTeal.opacity(0.16), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 20,
-                    endRadius: 460
-                )
-            } else {
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.975, green: 0.982, blue: 1.0),
-                        Color(red: 0.925, green: 0.955, blue: 0.985)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [Color.appOrange.opacity(0.14), .clear],
+                    colors: [Color.appOrange.opacity(0.15), .clear],
                     center: .topLeading,
                     startRadius: 10,
                     endRadius: 430
                 )
                 RadialGradient(
-                    colors: [Color.appTeal.opacity(0.13), .clear],
+                    colors: [Color.appTeal.opacity(0.11), .clear],
                     center: .bottomTrailing,
                     startRadius: 20,
-                    endRadius: 480
+                    endRadius: 470
+                )
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.992, green: 0.994, blue: 1.0),
+                        Color(red: 0.955, green: 0.965, blue: 0.985)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
                 )
                 RadialGradient(
-                    colors: [Color.white.opacity(0.55), .clear],
+                    colors: [Color.appOrange.opacity(0.075), .clear],
+                    center: .topLeading,
+                    startRadius: 10,
+                    endRadius: 440
+                )
+                RadialGradient(
+                    colors: [Color.appTeal.opacity(0.075), .clear],
+                    center: .bottomTrailing,
+                    startRadius: 20,
+                    endRadius: 490
+                )
+                RadialGradient(
+                    colors: [Color.white.opacity(0.72), .clear],
                     center: .center,
                     startRadius: 40,
-                    endRadius: 380
+                    endRadius: 390
                 )
             }
         }
@@ -122,8 +122,22 @@ struct CardBackground: ViewModifier {
             content
                 .padding(padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous))
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.06), radius: 14, y: 6)
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(colorScheme == .dark ? 0.26 : 0.85),
+                                    Color.white.opacity(colorScheme == .dark ? 0.06 : 0.32)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                )
+                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.055), radius: 16, y: 7)
         } else {
             content
                 .padding(padding)
@@ -136,7 +150,7 @@ struct CardBackground: ViewModifier {
                     RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
                         .stroke(Color.white.opacity(colorScheme == .dark ? 0.13 : 0.62), lineWidth: 1)
                 )
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.2 : 0.06), radius: 14, y: 6)
+                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.2 : 0.055), radius: 16, y: 7)
         }
     }
 }
@@ -151,12 +165,12 @@ struct GlassPanelModifier: ViewModifier {
         if #available(iOS 26.0, *) {
             if interactive {
                 content.glassEffect(
-                    .regular.interactive(),
+                    .clear.interactive(),
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 )
             } else {
                 content.glassEffect(
-                    .regular,
+                    .clear,
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 )
             }
@@ -182,9 +196,9 @@ struct GlassCapsuleModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             if interactive {
-                content.glassEffect(.regular.interactive(), in: Capsule())
+                content.glassEffect(.clear.interactive(), in: Capsule())
             } else {
-                content.glassEffect(.regular, in: Capsule())
+                content.glassEffect(.clear, in: Capsule())
             }
         } else {
             content
