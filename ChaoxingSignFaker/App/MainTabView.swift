@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Mirrors Coda's custom phone tab interface: three always-mounted pages in a
 /// horizontal push transition, with a full-width floating glass bar that stays put.
@@ -23,7 +24,7 @@ struct MainTabView: View {
             // sits 24pt above the physical edge (lower than the 40pt native gap).
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                CodaTabBar(selection: tabSelection)
+                CodaTabBar(selection: tabSelection, onReselect: popToRoot)
                     .padding(.horizontal, CodaTabBar.horizontalMargin)
                     .padding(.bottom, CodaTabBar.bottomMargin)
             }
@@ -54,9 +55,10 @@ struct MainTabView: View {
         let from = app.selectedTab
         guard tab != from else { return }
         leavingTab = from
-        let animation = reduceMotion ? nil : AppAnimationTokens.pageSlide
-        withAnimation(animation) {
-            app.selectedTab = tab
+        // Match Coda: update the selection inside the caller's transaction so the
+        // pill uses its spring, while only the page push uses PageSlide timing.
+        app.selectedTab = tab
+        withAnimation(reduceMotion ? nil : AppAnimationTokens.pageSlide) {
             pagerTab = tab
         }
 
@@ -66,6 +68,11 @@ struct MainTabView: View {
             guard count == slideCount else { return }
             leavingTab = nil
         }
+    }
+
+    private func popToRoot(_ tab: AppTab) {
+        guard tab == .sign, !app.route.isEmpty else { return }
+        app.route.removeAll()
     }
 
     @ViewBuilder
@@ -140,6 +147,7 @@ private struct CodaTabBar: View {
     ]
 
     @Binding var selection: AppTab
+    var onReselect: (AppTab) -> Void = { _ in }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragX: CGFloat?
@@ -168,8 +176,11 @@ private struct CodaTabBar: View {
 
                 ForEach(Array(Self.items.enumerated()), id: \.element.id) { index, item in
                     Button {
-                        guard selection != item.tab else { return }
-                        withAnimation(settle) { selection = item.tab }
+                        if selection == item.tab {
+                            onReselect(item.tab)
+                        } else {
+                            withAnimation(settle) { selection = item.tab }
+                        }
                     } label: {
                         itemLabel(item)
                     }
@@ -185,6 +196,7 @@ private struct CodaTabBar: View {
         }
         .frame(height: contentHeight)
         .padding(innerInset)
+        .blocksTouchPassThrough(in: Capsule())
         .glassCapsule(interactive: true)
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: 12, y: 4)
     }
@@ -231,6 +243,32 @@ private struct CodaTabBar: View {
                 }
             }
     }
+}
+
+/// Coda's touch barrier: keeps taps on the floating chrome from reaching the
+/// scroll content underneath while still letting the bar's own buttons receive them.
+private extension View {
+    func blocksTouchPassThrough(in shape: some Shape) -> some View {
+        background {
+            shape.fill(Color.clear)
+                .contentShape(shape)
+                .onTapGesture {}
+                .background(UIKitTouchBarrier())
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct UIKitTouchBarrier: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = true
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
 private struct SignTabContent: View {
