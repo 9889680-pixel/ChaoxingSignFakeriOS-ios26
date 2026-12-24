@@ -201,7 +201,7 @@ struct PhotoSignView: View {
                 PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                     Label(previewImage == nil ? "选择照片" : "更换照片", systemImage: "photo.badge.plus")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.appOrange)
+                        .foregroundStyle(Color.appAccent)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }

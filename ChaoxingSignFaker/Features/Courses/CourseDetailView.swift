@@ -122,7 +122,7 @@ struct CourseDetailView: View {
             HStack {
                 SectionHeader(title: "签到活动", subtitle: activities.isEmpty ? nil : "近 \(activities.count) 个活动")
                 if isLoading || isResolvingAttendance {
-                    ProgressView().tint(.appOrange)
+                    ProgressView().tint(.appAccent)
                 }
             }
 
@@ -262,7 +262,7 @@ struct ActivityRow: View {
 
     private var statusColor: Color {
         if isEnded { return .appDanger }
-        if activity.status == 1 { return .appOrange }
+        if activity.status == 1 { return .appAccent }
         return .secondary
     }
 
@@ -303,8 +303,8 @@ struct ActivityRow: View {
         case .attended: return .appSuccess
         case .absent, .expired: return .appDanger
         case .earlyLeave, .late, .sickLeave, .personalLeave, .officialLeave, .pending, .pendingSignOut:
-            return .appOrange
-        case .leave: return .appOrange
+            return .appAccent
+        case .leave: return .appAccent
         case .unsigned: return .secondary
         default: return .secondary
         }
@@ -365,7 +365,7 @@ struct ActivityRow: View {
         switch type {
         case .location: return .appTeal
         case .qrCode: return .appPurple
-        case .photo: return .appOrange
+        case .photo: return .appAccent
         case .gesture: return .appWarning
         case .password: return .appSuccess
         case .unknown: return .secondary

@@ -59,7 +59,7 @@ struct LessonReminderCard: View {
                     Task { await app.openLessonReminder(reminder) }
                 } label: {
                     HStack(spacing: 10) {
-                        IconBadge(icon: "calendar.badge.clock", color: .appOrange)
+                        IconBadge(icon: "calendar.badge.clock", color: .appAccent)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(reminder.courseName)
                                 .font(.subheadline.weight(.semibold))

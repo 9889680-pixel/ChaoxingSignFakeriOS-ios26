@@ -44,7 +44,7 @@ struct SignScreenHeader: View {
         switch destination.kind {
         case .location: return .appTeal
         case .qrCode: return .appPurple
-        case .photo: return .appOrange
+        case .photo: return .appAccent
         case .gesture: return .appWarning
         case .password: return .appSuccess
         case .unknown: return .secondary
@@ -115,7 +115,7 @@ struct SignNotReadyView: View {
             switch officialStatus {
             case .absent, .expired: return Color.appDanger
             case .late, .earlyLeave, .sickLeave, .personalLeave, .officialLeave, .leave, .pendingSignOut:
-                return Color.appOrange
+                return Color.appAccent
             case .unsigned: return .secondary
             default: break
             }

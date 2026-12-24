@@ -94,7 +94,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .tint(.appOrange)
+            .tint(.appAccent)
         }
         .card()
     }
@@ -164,7 +164,7 @@ struct SettingsView: View {
             ) {
                 statItem("位置", app.data.analysis.locationSign, .appTeal)
                 statItem("二维码", app.data.analysis.qrCodeSign, .appPurple)
-                statItem("拍照", app.data.analysis.photoSign, .appOrange)
+                statItem("拍照", app.data.analysis.photoSign, .appAccent)
                 statItem("签到码", app.data.analysis.passwordSign, .appSuccess)
                 statItem("手势", app.data.analysis.gestureSign, .appWarning)
                 statItem("代签", app.data.analysis.otherUserSign, .appDanger)

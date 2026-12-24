@@ -143,7 +143,7 @@ struct PasswordSignView: View {
                     Spacer()
                     if isVerifying {
                         ProgressView()
-                            .tint(.appOrange)
+                            .tint(.appAccent)
                             .accessibilityLabel("正在验证\(destination.isSignOut ? "签退码" : "签到码")")
                     }
                 }
@@ -160,7 +160,7 @@ struct PasswordSignView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(index == code.count ? Color.appOrange : Color.clear, lineWidth: 1.5)
+                                    .stroke(index == code.count ? Color.appAccent : Color.clear, lineWidth: 1.5)
                             )
                     }
                 }
@@ -269,8 +269,8 @@ struct PasswordSignView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 48)
-                            .background(key == "verify" ? Color.appOrange.opacity(0.14) : Color.appElevated)
-                            .foregroundStyle(key == "verify" ? Color.appOrange : Color.primary)
+                            .background(key == "verify" ? Color.appAccent.opacity(0.14) : Color.appElevated)
+                            .foregroundStyle(key == "verify" ? Color.appAccent : Color.primary)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(PressableButtonStyle())
@@ -327,7 +327,7 @@ struct PasswordSignView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .tint(.appOrange)
+            .tint(.appAccent)
             .onChange(of: useCurrentLocation) { _, enabled in
                 if enabled {
                     locationService.start()

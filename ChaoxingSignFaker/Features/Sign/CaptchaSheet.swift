@@ -97,7 +97,7 @@ struct CaptchaSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .accessibilityHidden(true)
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.appOrangeFill)
+                                .fill(Color.appAccentFill)
                                 .frame(width: 50, height: 46)
                                 .overlay {
                                     Image(systemName: "chevron.right.2")

@@ -187,7 +187,7 @@ struct LocationSignView: View {
                         )) {
                             Image(systemName: "mappin.circle.fill")
                                 .font(.system(size: 30))
-                                .foregroundStyle(Color.appOrange)
+                                .foregroundStyle(Color.appAccent)
                                 .shadow(radius: 3)
                                 .accessibilityLabel("已选择\(actionName)位置")
                         }
@@ -278,8 +278,8 @@ struct LocationSignView: View {
                     Image(systemName: "bookmark.fill")
                         .font(.footnote.weight(.semibold))
                         .frame(width: 44, height: 44)
-                        .background(Color.appOrange.opacity(0.14))
-                        .foregroundStyle(Color.appOrange)
+                        .background(Color.appAccent.opacity(0.14))
+                        .foregroundStyle(Color.appAccent)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .contentShape(Rectangle())
                 }
@@ -292,7 +292,7 @@ struct LocationSignView: View {
             if let location = flow.location {
                 HStack(spacing: 10) {
                     Image(systemName: "mappin.and.ellipse")
-                        .foregroundStyle(Color.appOrange)
+                        .foregroundStyle(Color.appAccent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(location.address.isEmpty ? "点击地图选择\(actionName)位置" : location.address)
                             .font(.footnote.weight(.medium))
@@ -303,7 +303,7 @@ struct LocationSignView: View {
                     }
                     Spacer()
                     if isResolvingAddress {
-                        ProgressView().tint(.appOrange)
+                        ProgressView().tint(.appAccent)
                     }
                 }
                 .padding(.top, 10)

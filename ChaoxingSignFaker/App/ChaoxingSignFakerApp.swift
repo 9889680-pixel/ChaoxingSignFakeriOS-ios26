@@ -8,7 +8,7 @@ struct ChaoxingSignFakerApp: App {
         WindowGroup {
             RootView()
                 .environment(app)
-                .tint(.appOrange)
+                .tint(.appAccent)
         }
     }
 }

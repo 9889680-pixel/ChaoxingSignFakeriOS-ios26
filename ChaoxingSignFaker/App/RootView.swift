@@ -77,7 +77,7 @@ struct SplashView: View {
                     .foregroundStyle(.secondary)
             }
             ProgressView()
-                .tint(.appOrange)
+                .tint(.appAccent)
                 .padding(.top, 8)
         }
         .onAppear {
@@ -100,7 +100,7 @@ struct LoginRequiredSheet: View {
         VStack(spacing: 16) {
             Image(systemName: "person.crop.circle.badge.exclamationmark")
                 .font(.system(size: 44))
-                .foregroundStyle(Color.appOrange)
+                .foregroundStyle(Color.appAccent)
             Text("登录已失效")
                 .font(.system(.title3, design: .rounded).weight(.bold))
             Text("学习通登录状态已过期，请重新登录后继续。")
@@ -169,7 +169,7 @@ struct WelcomeView: View {
                     Text("我已阅读并同意上述说明")
                         .font(.subheadline.weight(.medium))
                 }
-                .tint(.appOrange)
+                .tint(.appAccent)
 
                 Button("开始使用") {
                     app.agreeTerms()

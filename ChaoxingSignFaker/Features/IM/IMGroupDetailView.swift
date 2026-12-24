@@ -264,7 +264,7 @@ struct IMGroupDetailView: View {
                 }
                 Spacer()
                 if openingID == activity.activeId {
-                    ProgressView().tint(.appOrange)
+                    ProgressView().tint(.appAccent)
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))

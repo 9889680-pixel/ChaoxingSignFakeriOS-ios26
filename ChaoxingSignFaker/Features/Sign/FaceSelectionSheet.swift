@@ -113,14 +113,14 @@ struct FaceChoiceRow: View {
                                 faceThumbnail(face)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .stroke(isSelected(face) ? Color.appOrange : Color.clear, lineWidth: 2.5)
+                                            .stroke(isSelected(face) ? Color.appAccent : Color.clear, lineWidth: 2.5)
                                     )
                                     .overlay(alignment: .topTrailing) {
                                         if isSelected(face) {
                                             Image(systemName: "checkmark.circle.fill")
                                                 .font(.system(size: 18, weight: .semibold))
                                                 .foregroundStyle(Color.appOnAccent)
-                                                .background(Color.appOrangeFill, in: Circle())
+                                                .background(Color.appAccentFill, in: Circle())
                                                 .padding(4)
                                         }
                                     }
@@ -137,7 +137,7 @@ struct FaceChoiceRow: View {
                                 Text("新照片")
                                     .font(.caption2)
                             }
-                            .foregroundStyle(Color.appOrange)
+                            .foregroundStyle(Color.appAccent)
                             .frame(width: 64, height: 64)
                             .background(Color.appElevated)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -152,7 +152,7 @@ struct FaceChoiceRow: View {
                         if isLoading { ProgressView() }
                     }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.appOrange)
+                    .foregroundStyle(Color.appAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.appElevated)

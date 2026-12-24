@@ -27,7 +27,7 @@ struct SignAccountList: View {
                     HStack(spacing: 12) {
                         Image(systemName: selection.contains(account.id) ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 22))
-                            .foregroundStyle(selection.contains(account.id) ? Color.appOrange : Color.secondary)
+                            .foregroundStyle(selection.contains(account.id) ? Color.appAccent : Color.secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(account.name)
@@ -182,7 +182,7 @@ struct SignProgressView: View {
             Image(systemName: "circle.dotted")
                 .foregroundStyle(.secondary)
         case .loading:
-            ProgressView().tint(.appOrange)
+            ProgressView().tint(.appAccent)
         case .success:
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Color.appSuccess)

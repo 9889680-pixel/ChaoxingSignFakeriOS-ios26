@@ -59,14 +59,14 @@ struct ShareQRSheet: View {
                                         faceThumbnail(face)
                                             .overlay(
                                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                    .stroke(selectedFaceIDs.contains(face.objectId) ? Color.appOrange : Color.clear, lineWidth: 2.5)
+                                                    .stroke(selectedFaceIDs.contains(face.objectId) ? Color.appAccent : Color.clear, lineWidth: 2.5)
                                             )
                                             .overlay(alignment: .topTrailing) {
                                                 if selectedFaceIDs.contains(face.objectId) {
                                                     Image(systemName: "checkmark.circle.fill")
                                                         .font(.system(size: 18, weight: .semibold))
                                                         .foregroundStyle(Color.appOnAccent)
-                                                        .background(Color.appOrangeFill, in: Circle())
+                                                        .background(Color.appAccentFill, in: Circle())
                                                         .padding(4)
                                                 }
                                             }

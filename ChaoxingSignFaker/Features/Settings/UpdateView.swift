@@ -114,7 +114,7 @@ struct UpdateView: View {
     }
 
     private var statusColor: Color {
-        if hasUpdate { return .appOrange }
+        if hasUpdate { return .appAccent }
         if isAheadOfLatest { return .appWarning }
         return .appSuccess
     }

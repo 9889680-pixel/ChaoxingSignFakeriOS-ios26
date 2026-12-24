@@ -2,13 +2,13 @@ import SwiftUI
 import UIKit
 
 enum AppTheme {
-    static let orange = adaptive(light: 0xA84300, dark: 0xFFAA5D, lightHighContrast: 0x7A3000, darkHighContrast: 0xFFC68F)
+    static let accent = adaptive(light: 0x4F46E5, dark: 0x9BA3FF, lightHighContrast: 0x3730A3, darkHighContrast: 0xC7CBFF)
     static let teal = adaptive(light: 0x006F7A, dark: 0x5ED7E3, lightHighContrast: 0x004C54, darkHighContrast: 0x9AEEF5)
     static let purple = adaptive(light: 0x813C85, dark: 0xD9A0E3, lightHighContrast: 0x5C1F61, darkHighContrast: 0xF1D0F5)
     static let danger = adaptive(light: 0xB3261E, dark: 0xFF8A80, lightHighContrast: 0x7F1712, darkHighContrast: 0xFFC1BD)
     static let warning = adaptive(light: 0x8A5A00, dark: 0xFFD60A, lightHighContrast: 0x674100, darkHighContrast: 0xFFE680)
     static let success = adaptive(light: 0x1F7A45, dark: 0x5CD68D, lightHighContrast: 0x10532C, darkHighContrast: 0xA3F0C0)
-    static let orangeFill = adaptive(light: 0xB44D00, dark: 0xFFAA5D, lightHighContrast: 0x8F3A00, darkHighContrast: 0xFFC68F)
+    static let accentFill = adaptive(light: 0x4338CA, dark: 0x9BA3FF, lightHighContrast: 0x312E81, darkHighContrast: 0xC7CBFF)
     static let tealFill = adaptive(light: 0x006F7A, dark: 0x5ED7E3, lightHighContrast: 0x004C54, darkHighContrast: 0x9AEEF5)
     static let purpleFill = adaptive(light: 0x813C85, dark: 0xD9A0E3, lightHighContrast: 0x6A2A6E, darkHighContrast: 0xF1D0F5)
     static let dangerFill = adaptive(light: 0xB3261E, dark: 0xFF8A80, lightHighContrast: 0x8E1B15, darkHighContrast: 0xFFC1BD)
@@ -33,13 +33,13 @@ enum AppTheme {
 }
 
 extension Color {
-    static let appOrange = AppTheme.orange
+    static let appAccent = AppTheme.accent
     static let appTeal = AppTheme.teal
     static let appPurple = AppTheme.purple
     static let appDanger = AppTheme.danger
     static let appWarning = AppTheme.warning
     static let appSuccess = AppTheme.success
-    static let appOrangeFill = AppTheme.orangeFill
+    static let appAccentFill = AppTheme.accentFill
     static let appTealFill = AppTheme.tealFill
     static let appPurpleFill = AppTheme.purpleFill
     static let appDangerFill = AppTheme.dangerFill
@@ -177,7 +177,7 @@ extension View {
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
-    var tint: Color = .appOrangeFill
+    var tint: Color = .appAccentFill
     var foreground: Color = .appOnAccent
     var isEnabled: Bool = true
     @Environment(\.isEnabled) private var isControlEnabled
@@ -298,7 +298,7 @@ struct BrandMark: View {
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: Color.appOrange.opacity(0.3), radius: 16, y: 8)
+        .shadow(color: Color.appAccent.opacity(0.3), radius: 16, y: 8)
         .accessibilityHidden(true)
     }
 }
@@ -314,7 +314,7 @@ struct EmptyStateView: View {
         VStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Color.appOrange)
+                .foregroundStyle(Color.appAccent)
             Text(title)
                 .font(.system(.headline, design: .rounded))
             Text(message)
@@ -339,7 +339,7 @@ struct LoadingStateView: View {
     var body: some View {
         VStack(spacing: 12) {
             ProgressView()
-                .tint(.appOrange)
+                .tint(.appAccent)
             Text(text)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -410,7 +410,7 @@ struct AsyncAvatar: View {
 
     private var fallback: some View {
         ZStack {
-            LinearGradient(colors: [Color.appTealFill, Color.appOrangeFill], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [Color.appTealFill, Color.appAccentFill], startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(name.prefix(1)))
                 .font(.system(size: size * 0.4, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.appOnAccent)

@@ -68,7 +68,7 @@ struct QRScannerControlsBar: View {
                     Text("\(Int(factor))×")
                         .font(.caption.weight(.semibold))
                         .frame(minWidth: 44, minHeight: 44)
-                        .background(isSelected(factor) ? Color.appOrangeFill : Color.white.opacity(0.14), in: Capsule())
+                        .background(isSelected(factor) ? Color.appAccentFill : Color.white.opacity(0.14), in: Capsule())
                         .foregroundStyle(isSelected(factor) ? Color.appOnAccent : Color.primary)
                 }
                 .buttonStyle(PressableButtonStyle())

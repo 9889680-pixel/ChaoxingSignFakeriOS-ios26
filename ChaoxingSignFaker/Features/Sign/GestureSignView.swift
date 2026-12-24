@@ -168,7 +168,7 @@ struct GestureSignView: View {
                     Spacer()
                     if isChecking {
                         ProgressView()
-                            .tint(.appOrange)
+                            .tint(.appAccent)
                             .accessibilityLabel("正在验证手势")
                     }
                 }
@@ -263,7 +263,7 @@ struct GestureSignView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .tint(.appOrange)
+                .tint(.appAccent)
                 .card()
                 .onChange(of: useCurrentLocation) { _, enabled in
                     if enabled { locationService.start() } else { locationService.stop() }

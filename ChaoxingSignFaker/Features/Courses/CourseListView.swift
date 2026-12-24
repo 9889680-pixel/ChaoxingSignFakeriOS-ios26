@@ -215,7 +215,7 @@ struct CourseListView: View {
     private var cloneBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "person.crop.circle.badge.clock")
-                .foregroundStyle(Color.appOrange)
+                .foregroundStyle(Color.appAccent)
             VStack(alignment: .leading, spacing: 2) {
                 Text("克隆会话")
                     .font(.caption.weight(.semibold))
@@ -228,12 +228,12 @@ struct CourseListView: View {
                 app.exitCloneSession()
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.appOrange)
+            .foregroundStyle(Color.appAccent)
             .buttonStyle(PressableButtonStyle())
             .minimumHitTarget()
         }
         .padding(10)
-        .background(Color.appOrange.opacity(0.12))
+        .background(Color.appAccent.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
@@ -327,7 +327,7 @@ struct CourseListView: View {
             HStack {
                 SectionHeader(title: "我的课程", subtitle: coursesSubtitle)
                 if app.isLoadingCourses {
-                    ProgressView().tint(.appOrange)
+                    ProgressView().tint(.appAccent)
                 }
             }
             if !app.courses.isEmpty {
