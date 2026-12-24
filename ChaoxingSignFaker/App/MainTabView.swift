@@ -152,6 +152,8 @@ private struct CodaTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragX: CGFloat?
     @State private var isDragging = false
+    @State private var isPressing = false
+    @State private var pressX: CGFloat?
 
     private let innerInset: CGFloat = 4
     private let contentHeight: CGFloat = 56
@@ -198,7 +200,41 @@ private struct CodaTabBar: View {
         .padding(innerInset)
         .tabBarTouchBarrier()
         .glassCapsule(interactive: true)
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: 12, y: 4)
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: isPressing ? 16 : 12, y: isPressing ? 6 : 4)
+        .scaleEffect(isPressing ? (isDragging ? 1.012 : 1.018) : 1.0)
+        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isPressing)
+        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isDragging)
+        .overlay {
+            // Finger-following specular glint. Child Buttons consume the UIKit
+            // touch before glassEffect's own interactive gesture sees it, so
+            // the pressed/bulged glass response is driven explicitly here.
+            GeometryReader { geo in
+                if isPressing, let pressX {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Color.white.opacity(colorScheme == .dark ? 0.24 : 0.42),
+                                    Color.white.opacity(0)
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: 48
+                            )
+                        )
+                        .frame(width: 104, height: 104)
+                        .position(
+                            x: min(max(pressX, 24), geo.size.width - 24),
+                            y: geo.size.height / 2
+                        )
+                        .blendMode(.plusLighter)
+                        .transition(.opacity)
+                }
+            }
+            .clipShape(Capsule(style: .continuous))
+            .allowsHitTesting(false)
+            .animation(.easeOut(duration: 0.16), value: isPressing)
+        }
     }
 
     private var selectionPill: some View {
@@ -222,10 +258,15 @@ private struct CodaTabBar: View {
     }
 
     private func dragGesture(cellW: CGFloat, count: Int) -> some Gesture {
-        DragGesture(minimumDistance: 8)
+        DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard abs(value.translation.width) > abs(value.translation.height), !Self.items.isEmpty else { return }
-                if !isDragging && abs(value.translation.width) < 8 { return }
+                if !isPressing {
+                    isPressing = true
+                }
+                pressX = value.location.x
+                guard !Self.items.isEmpty,
+                      abs(value.translation.width) > abs(value.translation.height),
+                      abs(value.translation.width) >= 8 else { return }
                 isDragging = true
                 dragX = value.location.x
                 let index = min(max(Int(value.location.x / cellW), 0), count - 1)
@@ -233,13 +274,18 @@ private struct CodaTabBar: View {
                 if tab != selection { selection = tab }
             }
             .onEnded { value in
-                guard isDragging, !Self.items.isEmpty else { return }
-                let index = min(max(Int(value.location.x / cellW), 0), count - 1)
-                let tab = Self.items[index].tab
+                let wasDragging = isDragging
+                let tab: AppTab? = {
+                    guard wasDragging, !Self.items.isEmpty else { return nil }
+                    let index = min(max(Int(value.location.x / cellW), 0), count - 1)
+                    return Self.items[index].tab
+                }()
                 withAnimation(settle) {
-                    selection = tab
+                    if let tab { selection = tab }
                     dragX = nil
                     isDragging = false
+                    isPressing = false
+                    pressX = nil
                 }
             }
     }
