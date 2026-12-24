@@ -196,7 +196,7 @@ private struct CodaTabBar: View {
         }
         .frame(height: contentHeight)
         .padding(innerInset)
-        .blocksTouchPassThrough(in: Capsule())
+        .tabBarTouchBarrier()
         .glassCapsule(interactive: true)
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: 12, y: 4)
     }
@@ -248,6 +248,18 @@ private struct CodaTabBar: View {
 /// Coda's touch barrier: keeps taps on the floating chrome from reaching the
 /// scroll content underneath while still letting the bar's own buttons receive them.
 private extension View {
+    /// Coda's UIKit barrier is only needed on older systems. On iOS 26 it sits
+    /// over the glass surface and swallows the press that drives
+    /// `.glassEffect(.regular.interactive())`, so iOS 26 lets the glass receive it.
+    @ViewBuilder
+    func tabBarTouchBarrier() -> some View {
+        if #available(iOS 26.0, *) {
+            self
+        } else {
+            blocksTouchPassThrough(in: Capsule())
+        }
+    }
+
     func blocksTouchPassThrough(in shape: some Shape) -> some View {
         background {
             shape.fill(Color.clear)
