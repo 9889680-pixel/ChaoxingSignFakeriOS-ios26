@@ -47,68 +47,17 @@ extension Color {
     static let appSuccessFill = AppTheme.successFill
     static let appOnAccent = AppTheme.onAccent
     static let appPage = Color(uiColor: .systemGroupedBackground)
-    static let appCard = Color(uiColor: .secondarySystemGroupedBackground).opacity(0.58)
+    static let appCard = Color(uiColor: .secondarySystemGroupedBackground)
     static let appElevated = Color.primary.opacity(0.07)
 }
 
-/// Soft ambient canvas behind the Liquid Glass surfaces. Clear glass needs
-/// some gentle color underneath it; a flat opaque system background makes
-/// the material look like plain gray cards.
+/// System grouped background: light `#F2F2F7`, dark `#000000`.
+/// Keeping the page on Apple's semantic colors avoids a different tint in
+/// light vs dark mode and lets the lightweight card surfaces stay legible.
 struct AppBackdrop: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        ZStack {
-            Color(uiColor: .systemGroupedBackground)
-
-            if colorScheme == .dark {
-                LinearGradient(
-                    colors: [Color(red: 0.045, green: 0.048, blue: 0.065), Color(red: 0.015, green: 0.015, blue: 0.022)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [Color.appOrange.opacity(0.15), .clear],
-                    center: .topLeading,
-                    startRadius: 10,
-                    endRadius: 430
-                )
-                RadialGradient(
-                    colors: [Color.appTeal.opacity(0.11), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 20,
-                    endRadius: 470
-                )
-            } else {
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.992, green: 0.994, blue: 1.0),
-                        Color(red: 0.955, green: 0.965, blue: 0.985)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [Color.appOrange.opacity(0.075), .clear],
-                    center: .topLeading,
-                    startRadius: 10,
-                    endRadius: 440
-                )
-                RadialGradient(
-                    colors: [Color.appTeal.opacity(0.075), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 20,
-                    endRadius: 490
-                )
-                RadialGradient(
-                    colors: [Color.white.opacity(0.72), .clear],
-                    center: .center,
-                    startRadius: 40,
-                    endRadius: 390
-                )
-            }
-        }
-        .ignoresSafeArea()
+        Color(uiColor: .systemGroupedBackground)
+            .ignoresSafeArea()
     }
 }
 
