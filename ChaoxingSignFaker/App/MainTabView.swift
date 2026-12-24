@@ -1,63 +1,123 @@
 import SwiftUI
 
+/// Mirrors Coda's custom phone tab interface: three always-mounted pages in a
+/// horizontal push transition, with a full-width floating glass bar that stays put.
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var pagerTab: AppTab = .sign
+    @State private var leavingTab: AppTab?
+    @State private var slideCount = 0
 
     var body: some View {
-        @Bindable var app = app
-
-        ZStack(alignment: .bottom) {
+        ZStack {
             tabPages
-                .tint(.appOrange)
                 // Keep scroll content clear of the floating Coda-style bar.
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     Color.clear.frame(height: CodaTabBar.clearance)
                 }
+        }
+        .overlay(alignment: .bottom) {
+            // A flexible overlay that ignores the bottom safe area so the bar
+            // sits 24pt above the physical edge (lower than the 40pt native gap).
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                CodaTabBar(selection: tabSelection)
+                    .padding(.horizontal, CodaTabBar.horizontalMargin)
+                    .padding(.bottom, CodaTabBar.bottomMargin)
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .onAppear {
+            pagerTab = app.selectedTab
+        }
+        .onChange(of: app.selectedTab) { _, newValue in
+            // Keep external selections (login/logout) in sync without a push.
+            if pagerTab != newValue {
+                pagerTab = newValue
+                leavingTab = nil
+            }
+        }
+    }
 
-            CodaTabBar(selection: $app.selectedTab)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+    /// Coda's `tabSelection`: every switch pushes the next page in from the
+    /// side its bar item lies on, while the floating bar stays put.
+    private var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { app.selectedTab },
+            set: { newValue in selectTab(newValue) }
+        )
+    }
+
+    private func selectTab(_ tab: AppTab) {
+        let from = app.selectedTab
+        guard tab != from else { return }
+        leavingTab = from
+        let animation = reduceMotion ? nil : AppAnimationTokens.pageSlide
+        withAnimation(animation) {
+            app.selectedTab = tab
+            pagerTab = tab
+        }
+
+        slideCount += 1
+        let count = slideCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppAnimationTokens.pageSlideDuration + 0.3) {
+            guard count == slideCount else { return }
+            leavingTab = nil
         }
     }
 
     @ViewBuilder
     private var tabPages: some View {
-        @Bindable var app = app
-
-        Group {
-            if #available(iOS 18.0, *) {
-                TabView(selection: $app.selectedTab) {
-                    Tab("签到", systemImage: "checklist", value: AppTab.sign) {
-                        SignTabContent()
-                    }
-                    Tab("代签", systemImage: "person.2.fill", value: AppTab.otherUsers) {
-                        OtherUsersTabContent()
-                    }
-                    Tab("设置", systemImage: "gearshape.fill", value: AppTab.settings) {
-                        SettingsTabContent()
-                    }
-                }
-            } else {
-                TabView(selection: $app.selectedTab) {
-                    SignTabContent()
-                        .tabItem { Label("签到", systemImage: "checklist") }
-                        .tag(AppTab.sign)
-                    OtherUsersTabContent()
-                        .tabItem { Label("代签", systemImage: "person.2.fill") }
-                        .tag(AppTab.otherUsers)
-                    SettingsTabContent()
-                        .tabItem { Label("设置", systemImage: "gearshape.fill") }
-                        .tag(AppTab.settings)
-                }
+        GeometryReader { proxy in
+            let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+            ZStack {
+                page(.sign, width: width) { SignTabContent() }
+                page(.otherUsers, width: width) { OtherUsersTabContent() }
+                page(.settings, width: width) { SettingsTabContent() }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .toolbar(.hidden, for: .tabBar)
+    }
+
+    /// Every tab stays mounted. The shown one sits in place and the others wait
+    /// off to the side their bar item lies on, so switching pushes one out as
+    /// the next comes in.
+    private func page<Content: View>(
+        _ tab: AppTab,
+        width: CGFloat,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        let isShown = pagerTab == tab
+        let side: CGFloat = Self.order(of: tab) < Self.order(of: pagerTab) ? -1 : 1
+        content()
+            .offset(x: isShown ? 0 : side * width)
+            .opacity(isShown || leavingTab == tab ? 1 : 0)
+            .allowsHitTesting(app.selectedTab == tab)
+            .zIndex(isShown ? 1 : 0)
+    }
+
+    private static func order(of tab: AppTab) -> Int {
+        switch tab {
+        case .sign: return 0
+        case .otherUsers: return 1
+        case .settings: return 2
+        }
+    }
+}
+
+/// Coda's `PageSlide` timing: 0.38s timing curve (0.32, 0.72, 0, 1).
+enum AppAnimationTokens {
+    static let pageSlideDuration: Double = 0.38
+    static var pageSlide: Animation {
+        .timingCurve(0.32, 0.72, 0, 1, duration: pageSlideDuration)
     }
 }
 
 /// Coda-style full-width floating glass tab bar.
-/// The system tab bar stays hidden; this draws the same 12pt inset capsule
-/// (64pt tall) with evenly distributed items and a sliding selection pill.
+/// The reference draws a 12pt inset capsule, 64pt tall (56pt content + 4pt
+/// inner inset), sitting 24pt above the physical bottom edge in screenshots.
 private struct CodaTabBar: View {
     struct Item: Identifiable {
         let tab: AppTab
@@ -66,8 +126,11 @@ private struct CodaTabBar: View {
         var id: AppTab { tab }
     }
 
-    /// 64pt bar + 6pt bottom gap so content can scroll clear of it.
+    /// 64pt bar + bottom gap; scroll content uses 70pt clearance so the last
+    /// row can rest just above the bar.
     static let clearance: CGFloat = 70
+    static let horizontalMargin: CGFloat = 12
+    static let bottomMargin: CGFloat = 24
 
     private static let items: [Item] = [
         Item(tab: .sign, title: "签到", icon: "checklist"),
@@ -202,7 +265,6 @@ private struct SignTabContent: View {
                     }
                 }
         }
-        .toolbar(.hidden, for: .tabBar)
     }
 }
 
@@ -211,7 +273,6 @@ private struct OtherUsersTabContent: View {
         NavigationStack {
             OtherUsersView()
         }
-        .toolbar(.hidden, for: .tabBar)
     }
 }
 
@@ -220,6 +281,5 @@ private struct SettingsTabContent: View {
         NavigationStack {
             SettingsView()
         }
-        .toolbar(.hidden, for: .tabBar)
     }
 }
