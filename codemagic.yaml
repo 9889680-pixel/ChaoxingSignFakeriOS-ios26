@@ -25,7 +25,7 @@ workflows:
             COMPILER_INDEX_STORE_ENABLE=NO \
             ENABLE_PREVIEWS=NO \
             MARKETING_VERSION=1.2.5 \
-            CURRENT_PROJECT_VERSION=8 \
+            CURRENT_PROJECT_VERSION=9 \
             build
           APP="$DERIVED_DATA/Build/Products/Release-iphoneos/ChaoxingSignFaker.app"
           test -d "$APP"
@@ -33,11 +33,9 @@ workflows:
           rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
           cp -R "$APP" "$IPA_DIR/Payload/"
-          (
-            cd "$IPA_DIR"
-            zip -qry "$CM_BUILD_DIR/ChaoxingSignFaker-1.2.5-unsigned.ipa" Payload
-          )
-          ls -lh "$CM_BUILD_DIR/ChaoxingSignFaker-1.2.5-unsigned.ipa"
+          ditto -c -k --sequesterRsrc --keepParent "$IPA_DIR/Payload" "$CM_BUILD_DIR/ChaoxingSignFaker-1.2.5-r2-unsigned.ipa"
+          unzip -t "$CM_BUILD_DIR/ChaoxingSignFaker-1.2.5-r2-unsigned.ipa" >/dev/null
+          ls -lh "$CM_BUILD_DIR/ChaoxingSignFaker-1.2.5-r2-unsigned.ipa"
     artifacts:
-      - ChaoxingSignFaker-1.2.5-unsigned.ipa
+      - ChaoxingSignFaker-1.2.5-r2-unsigned.ipa
       - build/DerivedData/Build/Products/Release-iphoneos/ChaoxingSignFaker.app
