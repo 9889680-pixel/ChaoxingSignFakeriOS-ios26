@@ -116,42 +116,21 @@ struct CardBackground: ViewModifier {
     var padding: CGFloat = 16
     @Environment(\.colorScheme) private var colorScheme
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(colorScheme == .dark ? 0.26 : 0.85),
-                                    Color.white.opacity(colorScheme == .dark ? 0.06 : 0.32)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.055), radius: 16, y: 7)
-        } else {
-            content
-                .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    .ultraThinMaterial,
-                    in: RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
-                        .stroke(Color.white.opacity(colorScheme == .dark ? 0.13 : 0.62), lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.2 : 0.055), radius: 16, y: 7)
-        }
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Content surfaces deliberately stay lightweight. Native Liquid Glass is
+            // reserved for chrome and controls so long lists scroll at 60/120 fps.
+            .background(
+                Color.appCard,
+                in: RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
+                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.06), lineWidth: 0.8)
+            )
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.16 : 0.04), radius: 10, y: 4)
     }
 }
 
@@ -165,12 +144,12 @@ struct GlassPanelModifier: ViewModifier {
         if #available(iOS 26.0, *) {
             if interactive {
                 content.glassEffect(
-                    .clear.interactive(),
+                    .regular.interactive(),
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 )
             } else {
                 content.glassEffect(
-                    .clear,
+                    .regular,
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 )
             }
@@ -196,9 +175,9 @@ struct GlassCapsuleModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             if interactive {
-                content.glassEffect(.clear.interactive(), in: Capsule())
+                content.glassEffect(.regular.interactive(), in: Capsule())
             } else {
-                content.glassEffect(.clear, in: Capsule())
+                content.glassEffect(.regular, in: Capsule())
             }
         } else {
             content
@@ -224,12 +203,12 @@ extension View {
         modifier(GlassCapsuleModifier(interactive: interactive))
     }
 
-    /// Keeps the tab bar as the system TabView tab bar (native Liquid Glass on
-    /// iOS 26) and lets it recede while scrolling, matching Apple's first-party apps.
+    /// Keeps the system TabView tab bar native. On iOS 26 it gets Liquid Glass;
+    /// keeping it always visible avoids scroll-driven collapse jitter.
     @ViewBuilder
     func nativeGlassTabBar() -> some View {
         if #available(iOS 26.0, *) {
-            tabBarMinimizeBehavior(.onScrollDown)
+            tabBarMinimizeBehavior(.never)
         } else {
             self
         }
