@@ -84,6 +84,7 @@ struct MainTabView: View {
     /// Every tab stays mounted. The shown one sits in place and the others wait
     /// off to the side their bar item lies on, so switching pushes one out as
     /// the next comes in.
+    @ViewBuilder
     private func page<Content: View>(
         _ tab: AppTab,
         width: CGFloat,
