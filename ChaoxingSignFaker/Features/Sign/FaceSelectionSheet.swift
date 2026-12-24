@@ -53,7 +53,7 @@ struct FaceSelectionSheet: View {
                 }
                 .padding()
             }
-            .background(Color.appPage)
+            .background { AppBackdrop() }
             .navigationTitle("人脸照片")
             .navigationBarTitleDisplayMode(.inline)
             .task {

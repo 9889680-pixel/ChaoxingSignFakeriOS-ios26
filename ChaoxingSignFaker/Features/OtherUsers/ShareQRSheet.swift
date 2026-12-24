@@ -114,7 +114,7 @@ struct ShareQRSheet: View {
                 }
                 .padding()
             }
-            .background(Color.appPage)
+            .background { AppBackdrop() }
             .navigationTitle("分享代签")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

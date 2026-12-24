@@ -63,7 +63,7 @@ struct FaceGalleryView: View {
             }
             .padding()
         }
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .navigationTitle("人脸照片")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, newValue in

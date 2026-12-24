@@ -38,7 +38,7 @@ struct SettingsView: View {
             .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.immediately)
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -260,8 +260,7 @@ struct SettingsView: View {
                 .foregroundStyle(Color.appDanger)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(Color.appCard)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .glassPanel(cornerRadius: 16)
         }
         .buttonStyle(PressableButtonStyle())
     }

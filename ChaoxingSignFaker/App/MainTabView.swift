@@ -56,5 +56,6 @@ struct MainTabView: View {
             .tag(AppTab.settings)
         }
         .tint(.appOrange)
+        .nativeGlassTabBar()
     }
 }

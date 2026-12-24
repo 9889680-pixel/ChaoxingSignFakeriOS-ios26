@@ -60,7 +60,7 @@ struct IMGroupsView: View {
             .padding(.vertical, 14)
         }
         .scrollDismissesKeyboard(.immediately)
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .navigationTitle("群聊签到")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -147,12 +147,7 @@ struct IMGroupsView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.appCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-        )
+        .glassPanel(cornerRadius: 14)
     }
 
     private func groupSection(_ section: GroupSection) -> some View {

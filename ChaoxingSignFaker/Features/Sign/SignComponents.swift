@@ -285,7 +285,7 @@ struct AccountSelectorSheet: View {
                 SignAccountList(accounts: accounts, selection: $selection, isEditable: isEditable)
                     .padding()
             }
-            .background(Color.appPage)
+            .background { AppBackdrop() }
             .navigationTitle(actionName.isEmpty ? "选择账号" : "选择\(actionName)账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -9,7 +9,7 @@ struct RootView: View {
         @Bindable var app = app
 
         ZStack {
-            Color.appPage.ignoresSafeArea()
+            AppBackdrop()
             switch app.phase {
             case .loading:
                 SplashView()

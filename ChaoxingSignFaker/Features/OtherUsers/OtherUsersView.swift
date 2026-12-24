@@ -20,7 +20,7 @@ struct OtherUsersView: View {
             .readableWidth()
             .padding(.bottom, 28)
         }
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .navigationTitle("代签")
         .navigationBarTitleDisplayMode(.large)
         .fullScreenCover(isPresented: $showScanner) {
@@ -334,7 +334,7 @@ struct AddOtherUserSheet: View {
                 .padding()
             }
             .scrollDismissesKeyboard(.immediately)
-            .background(Color.appPage)
+            .background { AppBackdrop() }
             .navigationTitle("添加代签用户")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

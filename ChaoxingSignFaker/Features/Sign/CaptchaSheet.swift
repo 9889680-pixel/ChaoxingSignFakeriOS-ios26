@@ -187,7 +187,7 @@ struct CaptchaSheet: View {
                 }
                 .padding(20)
             }
-            .background(Color.appPage)
+            .background { AppBackdrop() }
             .navigationTitle("滑动验证")
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(isChecking)

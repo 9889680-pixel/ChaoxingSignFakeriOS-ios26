@@ -40,7 +40,7 @@ struct GestureSignView: View {
             .padding(.vertical, 14)
         }
         .scrollDismissesKeyboard(.immediately)
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             pinnedPrimaryActionBar
         }

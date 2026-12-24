@@ -63,7 +63,7 @@ struct IMGroupDetailView: View {
             .padding(.vertical, 14)
         }
         .scrollDismissesKeyboard(.immediately)
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .navigationTitle(primaryGroup?.name ?? "群聊")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -214,12 +214,7 @@ struct IMGroupDetailView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.appCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-        )
+        .glassPanel(cornerRadius: 14)
     }
 
     private var filterPicker: some View {

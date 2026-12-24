@@ -56,7 +56,7 @@ struct UpdateView: View {
             .padding(.vertical, 14)
             .padding(.bottom, 24)
         }
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .navigationTitle("检查更新")
         .navigationBarTitleDisplayMode(.inline)
         .task {

@@ -22,7 +22,7 @@ struct CourseDetailView: View {
             .readableWidth()
             .padding(.bottom, 28)
         }
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .navigationTitle(course.courseName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

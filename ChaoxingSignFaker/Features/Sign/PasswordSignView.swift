@@ -37,7 +37,7 @@ struct PasswordSignView: View {
             .readableWidth()
             .padding(.vertical, 14)
         }
-        .background(Color.appPage)
+        .background { AppBackdrop() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             pinnedPrimaryActionBar
         }

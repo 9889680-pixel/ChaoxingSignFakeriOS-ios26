@@ -35,7 +35,7 @@ struct CourseListView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.immediately)
-            .background(Color.appPage)
+            .background { AppBackdrop() }
             .scrollIndicators(.hidden)
             .navigationTitle("签到")
             .navigationBarTitleDisplayMode(.large)
@@ -175,11 +175,7 @@ struct CourseListView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .frame(minHeight: 44)
-                    .background(Color.appElevated)
-                    .clipShape(Capsule())
-                    .overlay(
-                        Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1)
-                    )
+                    .glassCapsule(interactive: true)
                 }
                 .accessibilityLabel("切换学校")
                 .accessibilityValue(app.schools.first(where: { $0.fid == app.configuredFID })?.name ?? "未选择")
@@ -274,8 +270,7 @@ struct CourseListView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(12)
-                .background(Color.appCard)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .glassPanel(cornerRadius: 16)
             }
             .buttonStyle(PressableButtonStyle())
 
@@ -295,8 +290,7 @@ struct CourseListView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(12)
-                .background(Color.appCard)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .glassPanel(cornerRadius: 16)
             }
             .buttonStyle(PressableButtonStyle())
         }
@@ -323,8 +317,7 @@ struct CourseListView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(12)
-            .background(Color.appCard)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .glassPanel(cornerRadius: 16)
         }
         .buttonStyle(PressableButtonStyle())
     }
@@ -425,12 +418,7 @@ struct CourseListView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.appCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-        )
+        .glassPanel(cornerRadius: 14)
     }
 
     private var footer: some View {
