@@ -17,7 +17,7 @@ enum AppTheme {
     static let onAccent = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? .black : .white
     })
-    static let cardRadius: CGFloat = 24
+    static let cardRadius: CGFloat = 20
     static let pagePadding: CGFloat = 16
 
     private static func adaptive(light: UInt32, dark: UInt32, lightHighContrast: UInt32, darkHighContrast: UInt32) -> Color {
@@ -46,17 +46,20 @@ extension Color {
     static let appWarningFill = AppTheme.warningFill
     static let appSuccessFill = AppTheme.successFill
     static let appOnAccent = AppTheme.onAccent
-    static let appPage = Color(uiColor: .systemGroupedBackground)
-    static let appCard = Color(uiColor: .secondarySystemGroupedBackground)
-    static let appElevated = Color.primary.opacity(0.07)
+    static let appPage = Color(uiColor: .systemBackground)
+    static let appCard = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.106, green: 0.106, blue: 0.118, alpha: 1)
+            : UIColor.white
+    })
+    static let appElevated = Color.primary.opacity(0.06)
 }
 
-/// System grouped background: light `#F2F2F7`, dark `#000000`.
-/// Keeping the page on Apple's semantic colors avoids a different tint in
-/// light vs dark mode and lets the lightweight card surfaces stay legible.
+/// Pure system background, matching the reference app: white in light mode,
+/// black in dark mode. Cards use the same white / #1B1B1E pair in both modes.
 struct AppBackdrop: View {
     var body: some View {
-        Color(uiColor: .systemGroupedBackground)
+        Color(uiColor: .systemBackground)
             .ignoresSafeArea()
     }
 }
