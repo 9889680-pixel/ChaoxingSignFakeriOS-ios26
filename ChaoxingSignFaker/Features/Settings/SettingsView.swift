@@ -65,7 +65,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("位置签到自动签")
                         .font(.subheadline.weight(.medium))
-                    Text("App 在前台时检测进行中的位置签到，自动用该课程上次保存的位置签到；超出范围、需人脸或验证码、已签到都会跳过。")
+                    Text("检测进行中的位置签到，自动用该课程上次保存的位置签到；超出范围、需人脸或验证码、已签到都会跳过。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -87,6 +87,20 @@ struct SettingsView: View {
                      : "只自动签当前登录账号；代签账号仍需手动操作。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+
+                Toggle(isOn: Binding(
+                    get: { app.data.preferences.autoLocationSignInBackground },
+                    set: { value in app.updatePreferences { $0.autoLocationSignInBackground = value } }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("后台自动签")
+                            .font(.subheadline.weight(.medium))
+                        Text("需要把系统定位权限设为“始终允许”；状态栏会显示定位图标并增加耗电，锁屏后仍会轮询。App 被上滑杀掉后需重新打开。")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(Color(uiColor: .systemGreen))
             }
         }
         .card()

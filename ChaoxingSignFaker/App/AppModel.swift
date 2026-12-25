@@ -225,6 +225,7 @@ final class AppModel {
             stopAutoLocationSign()
             return
         }
+        syncBackgroundKeepAlive()
         guard autoLocationSignTask == nil else { return }
         autoLocationSignTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -242,6 +243,18 @@ final class AppModel {
     func stopAutoLocationSign() {
         autoLocationSignTask?.cancel()
         autoLocationSignTask = nil
+        BackgroundLocationKeeper.shared.stop()
+    }
+
+    private func syncBackgroundKeepAlive() {
+        if data.preferences.autoLocationSignEnabled,
+           data.preferences.autoLocationSignInBackground,
+           phase == .main,
+           client != nil {
+            BackgroundLocationKeeper.shared.start()
+        } else {
+            BackgroundLocationKeeper.shared.stop()
+        }
     }
 
     private func resetAutoSignState() {
@@ -1163,6 +1176,7 @@ final class AppModel {
         if enabledAutoSign {
             SignNotifications.shared.requestAuthorization()
         }
+        syncBackgroundKeepAlive()
         Task { await refreshUserAgents() }
         startAutoLocationSignIfNeeded()
     }
