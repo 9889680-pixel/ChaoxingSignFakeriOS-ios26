@@ -39,14 +39,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>用于扫描签到二维码和拍摄签到照片。</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>开启后台自动签到后，用于持续定位以保持应用在后台运行并自动完成位置签到。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用于在位置签到时定位、选择签到地点并计算距离。</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>location</string>
-	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>用于把人脸识别照片保存到相册。</string>
 	<key>NSPhotoLibraryUsageDescription</key>

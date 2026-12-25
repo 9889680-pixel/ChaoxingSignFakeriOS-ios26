@@ -53,7 +53,7 @@ struct CourseListView: View {
             .task {
                 while !Task.isCancelled {
                     do {
-                        try await Task.sleep(for: .seconds(60))
+                        try await Task.sleep(for: .seconds(180))
                     } catch {
                         break
                     }

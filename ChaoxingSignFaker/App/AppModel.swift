@@ -33,13 +33,6 @@ final class AppModel {
     private var didReportTimetableFailure = false
     private var isRefreshingTimetable = false
     private var isRefreshingOtherUserPictures = false
-    private var autoLocationSignTask: Task<Void, Never>?
-    private var isRunningAutoSignPass = false
-    private var autoSigningActivityIDs: Set<Int64> = []
-    private var autoSignSucceededIDs: Set<Int64> = []
-    private var autoSignBlockedIDs: Set<Int64> = []
-    private var autoSignFailedCounts: [Int64: Int] = [:]
-    private var autoSignLastAttempt: [Int64: Date] = [:]
     private var resolvingIMReminderIDs: Set<Int64> = []
     private var lastIMReminderResolution: [Int64: Date] = [:]
     private var cloneBackup: (client: ChaoxingClient, courses: [ChaoxingCourse], route: [Route])?
@@ -49,7 +42,6 @@ final class AppModel {
     var showLoginRequired = false
 
     init() {
-        _ = SignNotifications.shared
         var loaded = Persistence.load()
         let hadInlineSecrets = KeychainStore.hasInlineSecrets(loaded)
         let migrated = KeychainStore.hydrate(&loaded)
@@ -104,7 +96,6 @@ final class AppModel {
             startIMRealtimeIfNeeded()
             await loadCourses()
             await processPendingImport()
-            startAutoLocationSignIfNeeded()
         } catch {
             loginError = "自动登录失败，可能是遇到了网络问题或修改了学习通密码。"
             phase = .login
@@ -142,15 +133,12 @@ final class AppModel {
             startIMRealtimeIfNeeded()
             await loadCourses()
             await processPendingImport()
-            startAutoLocationSignIfNeeded()
         } catch {
             loginError = message(for: error)
         }
     }
 
     func logout() {
-        stopAutoLocationSign()
-        resetAutoSignState()
         if let phone = data.loginSession?.phoneNumber {
             KeychainStore.delete(phone: phone)
         }
@@ -216,217 +204,6 @@ final class AppModel {
                 }
             } else if !silent {
                 toast = ToastMessage(text: message(for: error), isError: true)
-            }
-        }
-    }
-
-    func startAutoLocationSignIfNeeded() {
-        guard data.preferences.autoLocationSignEnabled, phase == .main, client != nil else {
-            stopAutoLocationSign()
-            return
-        }
-        syncBackgroundKeepAlive()
-        guard autoLocationSignTask == nil else { return }
-        autoLocationSignTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self, !Task.isCancelled else { return }
-                await self.runAutoLocationSignPass()
-                do {
-                    try await Task.sleep(for: .seconds(45))
-                } catch {
-                    return
-                }
-            }
-        }
-    }
-
-    func stopAutoLocationSign() {
-        autoLocationSignTask?.cancel()
-        autoLocationSignTask = nil
-        BackgroundLocationKeeper.shared.stop()
-    }
-
-    private func syncBackgroundKeepAlive() {
-        if data.preferences.autoLocationSignEnabled,
-           data.preferences.autoLocationSignInBackground,
-           phase == .main,
-           client != nil {
-            BackgroundLocationKeeper.shared.start()
-        } else {
-            BackgroundLocationKeeper.shared.stop()
-        }
-    }
-
-    private func resetAutoSignState() {
-        autoSigningActivityIDs.removeAll()
-        autoSignSucceededIDs.removeAll()
-        autoSignBlockedIDs.removeAll()
-        autoSignFailedCounts.removeAll()
-        autoSignLastAttempt.removeAll()
-    }
-
-    private func runAutoLocationSignPass() async {
-        guard data.preferences.autoLocationSignEnabled,
-              let client,
-              !isRunningAutoSignPass else { return }
-        isRunningAutoSignPass = true
-        defer { isRunningAutoSignPass = false }
-        if courses.isEmpty {
-            await loadCourses(silent: true)
-        }
-        let snapshot = courses
-        guard !snapshot.isEmpty else { return }
-        let (all, failures) = await ActivityService.fetchAllActivities(client: client, courses: snapshot)
-        guard self.client === client else { return }
-        if failures < snapshot.count || !all.isEmpty {
-            var grouped: [String: [SignActivity]] = [:]
-            for activity in all {
-                grouped[activity.course.id, default: []].append(activity)
-            }
-            activitiesByCourse.merge(grouped) { _, new in new }
-            pendingActivities = all
-                .filter { !$0.isEnded && ($0.status == 1 || $0.status == 0) }
-                .sorted { lhs, rhs in
-                    if (lhs.status == 1) != (rhs.status == 1) { return lhs.status == 1 }
-                    return lhs.startTime > rhs.startTime
-                }
-        }
-        let candidates = all.filter { activity in
-            activity.signType == .location
-                && activity.status == 1
-                && !activity.isEnded
-                && !activity.isSignOut
-        }
-        for activity in candidates {
-            guard !Task.isCancelled else { break }
-            guard !autoSignSucceededIDs.contains(activity.id),
-                  !autoSignBlockedIDs.contains(activity.id),
-                  !autoSigningActivityIDs.contains(activity.id) else { continue }
-            if let last = autoSignLastAttempt[activity.id], Date().timeIntervalSince(last) < 90 {
-                continue
-            }
-            autoSigningActivityIDs.insert(activity.id)
-            autoSignLastAttempt[activity.id] = Date()
-            await tryAutoSignLocation(activity, client: client)
-            autoSigningActivityIDs.remove(activity.id)
-        }
-    }
-
-    /// Prefer saved face photos that never failed, then those used most often.
-    private func preferredFace(for phoneNumber: String) -> FaceImage? {
-        faces(for: phoneNumber).sorted { lhs, rhs in
-            if lhs.isFailureBefore != rhs.isFailureBefore { return !lhs.isFailureBefore }
-            return lhs.useCount > rhs.useCount
-        }.first
-    }
-
-    private func blockAutoSign(_ id: Int64, message: String? = nil) {
-        autoSignBlockedIDs.insert(id)
-        if let message, !message.isEmpty {
-            toast = ToastMessage(text: message, isError: true)
-            SignNotifications.shared.notify(title: "自动签到提醒", body: message)
-        }
-    }
-
-    private func tryAutoSignLocation(_ activity: SignActivity, client: ChaoxingClient) async {
-        guard data.preferences.autoLocationSignEnabled else { return }
-        guard let destination = try? ActivityService.destination(for: activity, client: client) else {
-            blockAutoSign(activity.id)
-            return
-        }
-        guard let stored = rememberedLocation(classId: destination.classId) else {
-            blockAutoSign(activity.id, message: "自动签到跳过：\(activity.course.courseName) 还没有保存过位置")
-            return
-        }
-        let flow = SignFlowModel(app: self, destination: destination)
-        await flow.load()
-        defer { flow.stopRefreshing() }
-        guard self.client === client else { return }
-        if flow.status == .alreadySigned {
-            autoSignSucceededIDs.insert(activity.id)
-            return
-        }
-        guard flow.status == .ready, flow.errorMessage == nil else {
-            if flow.status == .expired { blockAutoSign(activity.id) }
-            return
-        }
-        guard let target = flow.locationDetail, target.isAvailable, target.range > 0 else {
-            blockAutoSign(activity.id)
-            return
-        }
-        let distance = CoordinateConverter.distance(
-            from: CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude),
-            to: CLLocationCoordinate2D(latitude: stored.latitude, longitude: stored.longitude)
-        )
-        guard distance <= Double(target.range) else {
-            blockAutoSign(activity.id, message: "自动签到跳过：\(activity.course.courseName) 保存的位置不在签到范围内")
-            return
-        }
-        let includeOthers = data.preferences.autoLocationSignIncludeOthers
-        let selectable = flow.accounts.filter { !$0.isObsolete && (includeOthers || $0.isSelf) }
-        guard !selectable.isEmpty else { return }
-        if flow.isFaceRequired {
-            var missingNames: [String] = []
-            for account in selectable {
-                let phone = account.isSelf ? (client.phoneNumber) : account.id
-                if let face = preferredFace(for: phone) {
-                    flow.faceChoices[account.id] = .stored(face.objectId)
-                } else {
-                    missingNames.append(account.name)
-                }
-            }
-            guard missingNames.isEmpty else {
-                blockAutoSign(
-                    activity.id,
-                    message: "自动签到跳过：\(activity.course.courseName) 需要人脸照片，请先为 \(missingNames.joined(separator: "、")) 保存人脸照片"
-                )
-                return
-            }
-        }
-        flow.selection = Set(selectable.map(\.id))
-        flow.location = stored.signLocation
-        flow.startOrResumeSign { [weak flow] account, client in
-            guard let flow else { throw AppError.cancelled }
-            let faceID = try await flow.faceObjectID(for: account, client: client)
-            return SignPayload(location: flow.location, faceObjectID: faceID)
-        }
-        let deadline = Date().addingTimeInterval(60)
-        var hitCaptcha = false
-        while flow.session?.isSigning == true, Date() < deadline {
-            if flow.session?.captcha != nil {
-                flow.session?.cancel()
-                hitCaptcha = true
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(300))
-        }
-        if flow.session?.isSigning == true {
-            flow.session?.cancel()
-        }
-        guard self.client === client else { return }
-        if hitCaptcha {
-            blockAutoSign(activity.id, message: "自动签到暂停：\(activity.course.courseName) 需要验证码，请手动签到")
-            return
-        }
-        let rows = flow.session?.rows ?? []
-        let completed = rows.filter { $0.state == .success || $0.state == .late }.count
-        if flow.session?.allSucceeded == true {
-            autoSignSucceededIDs.insert(activity.id)
-            toast = ToastMessage(text: "已自动签到：\(activity.course.courseName)", isError: false)
-            SignNotifications.shared.notify(title: "位置签到成功", body: activity.course.courseName)
-        } else if completed > 0 {
-            autoSignSucceededIDs.insert(activity.id)
-            toast = ToastMessage(text: "自动签到部分完成：\(activity.course.courseName)", isError: false)
-            SignNotifications.shared.notify(title: "位置签到部分完成", body: activity.course.courseName)
-        } else {
-            let attempts = (autoSignFailedCounts[activity.id] ?? 0) + 1
-            autoSignFailedCounts[activity.id] = attempts
-            if attempts >= 2 {
-                autoSignBlockedIDs.insert(activity.id)
-            }
-            if let message = rows.first(where: { $0.state == .failed })?.message, !message.isEmpty {
-                toast = ToastMessage(text: "自动签到失败：\(message)", isError: true)
-                SignNotifications.shared.notify(title: "位置签到失败", body: message)
             }
         }
     }
@@ -890,7 +667,6 @@ final class AppModel {
         guard phase == .main else { return }
         pruneExpiredIMReminders()
         startIMRealtimeIfNeeded()
-        startAutoLocationSignIfNeeded()
         await loadCourses(silent: true)
         await refreshTimetableIfNeeded()
     }
@@ -1047,7 +823,7 @@ final class AppModel {
             guard let timetable = data.timetable else {
                 lessonReminders = []
                 do {
-                    try await Task.sleep(for: .seconds(30))
+                    try await Task.sleep(for: .seconds(60))
                     continue
                 } catch {
                     break
@@ -1056,7 +832,7 @@ final class AppModel {
             guard !LessonService.currentLessons(timetable).isEmpty else {
                 lessonReminders = []
                 do {
-                    try await Task.sleep(for: .seconds(30))
+                    try await Task.sleep(for: .seconds(60))
                     continue
                 } catch {
                     break
@@ -1072,13 +848,13 @@ final class AppModel {
                 lessonReminders = reminders
                 if !reminders.isEmpty || Date() >= deadline { break }
                 do {
-                    try await Task.sleep(for: .seconds(5))
+                    try await Task.sleep(for: .seconds(20))
                 } catch {
                     return
                 }
             }
             do {
-                try await Task.sleep(for: .seconds(30))
+                try await Task.sleep(for: .seconds(60))
             } catch {
                 break
             }
@@ -1189,19 +965,13 @@ final class AppModel {
     func updatePreferences(_ mutate: (inout Preferences) -> Void) {
         var preferences = data.preferences
         mutate(&preferences)
-        let enabledAutoSign = !data.preferences.autoLocationSignEnabled && preferences.autoLocationSignEnabled
         data.preferences = preferences
         clientInfo = ClientInfo.resolve(
             userAgent: preferences.customizedUserAgent,
             packageName: preferences.customizedPackageName
         )
         save()
-        if enabledAutoSign {
-            SignNotifications.shared.requestAuthorization()
-        }
-        syncBackgroundKeepAlive()
         Task { await refreshUserAgents() }
-        startAutoLocationSignIfNeeded()
     }
 
     func refreshUserAgents() async {

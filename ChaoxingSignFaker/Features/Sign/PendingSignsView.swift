@@ -6,7 +6,6 @@ struct PendingSignsView: View {
     @State private var attendance: [Int64: AttendanceStatus] = [:]
     @State private var isResolvingAttendance = false
     @State private var path: [Route] = []
-    @State private var showAutoSignPopover = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -81,78 +80,16 @@ struct PendingSignsView: View {
     }
 
     private var headerActions: some View {
-        HStack(spacing: 0) {
-            Button {
-                Task { await load() }
-            } label: {
-                headerIcon("arrow.clockwise")
-            }
-            .buttonStyle(.plain)
-            .disabled(app.isLoadingPendingActivities)
-            .accessibilityLabel("刷新待签到")
-
-            Button {
-                showAutoSignPopover = true
-            } label: {
-                headerIcon("ellipsis")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("自动签到设置")
-            .popover(isPresented: $showAutoSignPopover, arrowEdge: .top) {
-                autoSignPopover
-                    .presentationCompactAdaptation(.popover)
-            }
+        Button {
+            Task { await load() }
+        } label: {
+            headerIcon("arrow.clockwise")
         }
+        .buttonStyle(.plain)
+        .disabled(app.isLoadingPendingActivities)
+        .accessibilityLabel("刷新待签到")
         .padding(4)
         .glassCapsule(interactive: true, clear: false)
-    }
-
-    private var autoSignPopover: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Toggle(isOn: Binding(
-                get: { app.data.preferences.autoLocationSignEnabled },
-                set: { value in app.updatePreferences { $0.autoLocationSignEnabled = value } }
-            )) {
-                Text("位置签到自动签")
-                    .font(.headline)
-            }
-            .tint(Color(uiColor: .systemGreen))
-
-            if app.data.preferences.autoLocationSignEnabled {
-                Divider()
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("自动签账号")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Picker("自动签账号", selection: Binding(
-                        get: { app.data.preferences.autoLocationSignIncludeOthers },
-                        set: { value in app.updatePreferences { $0.autoLocationSignIncludeOthers = value } }
-                    )) {
-                        Text("仅自己").tag(false)
-                        Text("带上其他账号").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-
-                Toggle(isOn: Binding(
-                    get: { app.data.preferences.autoLocationSignInBackground },
-                    set: { value in app.updatePreferences { $0.autoLocationSignInBackground = value } }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("后台自动签")
-                            .font(.subheadline.weight(.medium))
-                        Text("需定位权限始终允许，耗电增加")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .tint(Color(uiColor: .systemGreen))
-            }
-        }
-        .padding(18)
-        .frame(width: 300)
     }
 
     private func headerIcon(_ name: String) -> some View {
