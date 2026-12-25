@@ -6,9 +6,11 @@ struct SettingsView: View {
     @State private var showLogoutAlert = false
     @State private var imageCacheBytes: Int64 = 0
     @State private var isClearingImageCache = false
+    @AppStorage("appearance.theme") private var themeMode = AppThemeMode.glass.rawValue
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                appearanceCard
                 signPreferences
                 forceSignCard
                 statisticsCard
@@ -29,6 +31,19 @@ struct SettingsView: View {
             Button("退出", role: .destructive) { app.logout() }
         } message: {
             Text("本机保存的代签用户和收藏位置会保留，重新登录后可以继续使用。")
+        }
+    }
+
+    private var appearanceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "外观")
+            Picker("主题", selection: $themeMode) {
+                ForEach(AppThemeMode.allCases) { mode in
+                    Text(mode.title).tag(mode.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .card()
         }
     }
 

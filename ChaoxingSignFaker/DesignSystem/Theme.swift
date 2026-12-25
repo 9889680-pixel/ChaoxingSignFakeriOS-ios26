@@ -1,8 +1,18 @@
 import SwiftUI
 import UIKit
 
+enum AppThemeMode: String, CaseIterable, Identifiable {
+    case simple
+    case glass
+    var id: String { rawValue }
+    var title: String { self == .simple ? "简洁风" : "玻璃感" }
+    static var current: AppThemeMode {
+        AppThemeMode(rawValue: UserDefaults.standard.string(forKey: "appearance.theme") ?? "") ?? .glass
+    }
+}
+
 enum AppTheme {
-    static let accent = adaptive(light: 0x4F46E5, dark: 0x9BA3FF, lightHighContrast: 0x3730A3, darkHighContrast: 0xC7CBFF)
+    static let accent: Color = AppThemeMode.current == .simple ? Color(uiColor: .systemBlue) : adaptive(light: 0x4F46E5, dark: 0x9BA3FF, lightHighContrast: 0x3730A3, darkHighContrast: 0xC7CBFF)
     static let teal = adaptive(light: 0x006F7A, dark: 0x5ED7E3, lightHighContrast: 0x004C54, darkHighContrast: 0x9AEEF5)
     static let purple = adaptive(light: 0x813C85, dark: 0xD9A0E3, lightHighContrast: 0x5C1F61, darkHighContrast: 0xF1D0F5)
     static let danger = adaptive(light: 0xB3261E, dark: 0xFF8A80, lightHighContrast: 0x7F1712, darkHighContrast: 0xFFC1BD)
@@ -46,12 +56,19 @@ extension Color {
     static let appWarningFill = AppTheme.warningFill
     static let appSuccessFill = AppTheme.successFill
     static let appOnAccent = AppTheme.onAccent
-    static let appPage = Color(uiColor: .systemBackground)
-    static let appCard = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.106, green: 0.106, blue: 0.118, alpha: 1)
-            : UIColor.white
-    })
+    static let appPage = AppThemeMode.current == .simple ? Color(uiColor: .systemGroupedBackground) : Color(uiColor: .systemBackground)
+    static let appCard: Color = {
+        if AppThemeMode.current == .simple {
+            return Color(uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark ? .secondarySystemGroupedBackground : .secondarySystemGroupedBackground
+            })
+        }
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.106, green: 0.106, blue: 0.118, alpha: 1)
+                : UIColor.white
+        })
+    }()
     static let appElevated = Color.primary.opacity(0.06)
 }
 
@@ -76,13 +93,13 @@ struct CardBackground: ViewModifier {
             // reserved for chrome and controls so long lists scroll at 60/120 fps.
             .background(
                 Color.appCard,
-                in: RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
+                in: RoundedRectangle(cornerRadius: AppThemeMode.current == .simple ? 12 : AppTheme.cardRadius, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
-                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.06), lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: AppThemeMode.current == .simple ? 12 : AppTheme.cardRadius, style: .continuous)
+                    .stroke(Color.primary.opacity(AppThemeMode.current == .simple ? 0 : (colorScheme == .dark ? 0.14 : 0.06)), lineWidth: 0.8)
             )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.16 : 0.04), radius: 10, y: 4)
+            .shadow(color: Color.black.opacity(AppThemeMode.current == .simple ? 0 : (colorScheme == .dark ? 0.16 : 0.04)), radius: 10, y: 4)
     }
 }
 
@@ -93,7 +110,9 @@ struct GlassPanelModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if AppThemeMode.current == .simple {
+            content.background(Color.appCard, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else if #available(iOS 26.0, *) {
             if interactive {
                 content.glassEffect(
                     .regular.interactive(),
@@ -126,7 +145,9 @@ struct GlassCapsuleModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if AppThemeMode.current == .simple {
+            content.background(Color.appCard, in: Capsule())
+        } else if #available(iOS 26.0, *) {
             if clear {
                 if interactive {
                     content.glassEffect(.clear.interactive(), in: Capsule())
