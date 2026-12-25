@@ -12,7 +12,7 @@ struct RootView: View {
             AppBackdrop()
             switch app.phase {
             case .loading:
-                SplashView()
+                AppBackdrop()
             case .welcome:
                 WelcomeView()
             case .login:
