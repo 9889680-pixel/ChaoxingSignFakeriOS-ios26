@@ -169,7 +169,7 @@ struct WelcomeView: View {
                     Text("我已阅读并同意上述说明")
                         .font(.subheadline.weight(.medium))
                 }
-                .tint(.appAccent)
+                .tint(Color(uiColor: .systemGreen))
 
                 Button("开始使用") {
                     app.agreeTerms()

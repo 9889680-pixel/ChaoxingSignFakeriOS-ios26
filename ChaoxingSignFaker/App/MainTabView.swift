@@ -254,7 +254,7 @@ private struct CodaTabBar: View {
                 .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(isHighlighted ? Color.appAccent : Color.primary.opacity(0.8))
+        .foregroundStyle(isHighlighted ? Color.primary : Color.secondary)
         .animation(.easeOut(duration: 0.12), value: isHighlighted)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())

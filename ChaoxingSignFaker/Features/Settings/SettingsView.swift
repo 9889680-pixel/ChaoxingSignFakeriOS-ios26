@@ -70,7 +70,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .tint(.appAccent)
+            .tint(Color(uiColor: .systemGreen))
 
             if app.data.preferences.autoLocationSignEnabled {
                 Picker("自动签账号", selection: Binding(
@@ -106,7 +106,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .tint(.appAccent)
+            .tint(Color(uiColor: .systemGreen))
         }
         .card()
     }

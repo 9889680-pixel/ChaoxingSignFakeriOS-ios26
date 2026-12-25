@@ -265,7 +265,7 @@ struct GestureSignView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .tint(.appAccent)
+                .tint(Color(uiColor: .systemGreen))
                 .card()
                 .onChange(of: useCurrentLocation) { _, enabled in
                     if enabled { locationService.start() } else { locationService.stop() }

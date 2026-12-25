@@ -329,7 +329,7 @@ struct PasswordSignView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .tint(.appAccent)
+            .tint(Color(uiColor: .systemGreen))
             .onChange(of: useCurrentLocation) { _, enabled in
                 if enabled {
                     locationService.start()
