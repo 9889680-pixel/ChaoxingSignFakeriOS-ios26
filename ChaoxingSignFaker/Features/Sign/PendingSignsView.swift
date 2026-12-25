@@ -6,6 +6,7 @@ struct PendingSignsView: View {
     @State private var attendance: [Int64: AttendanceStatus] = [:]
     @State private var isResolvingAttendance = false
     @State private var path: [Route] = []
+    @State private var showAutoSignPopover = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -19,6 +20,7 @@ struct PendingSignsView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                headerActions
                 if app.isLoadingPendingActivities && app.pendingActivities.isEmpty {
                     LoadingStateView(text: "正在检查全部课程")
                         .card()
@@ -69,18 +71,93 @@ struct PendingSignsView: View {
         .navigationTitle("签到")
         .navigationBarTitleDisplayMode(.large)
         .refreshable { await load() }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Task { await load() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .disabled(app.isLoadingPendingActivities)
-                .accessibilityLabel("刷新待签到")
+        .task { await load() }
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: 10) {
+            Spacer(minLength: 0)
+            Button {
+                Task { await load() }
+            } label: {
+                headerIcon("arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .disabled(app.isLoadingPendingActivities)
+            .accessibilityLabel("刷新待签到")
+
+            Button {
+                showAutoSignPopover = true
+            } label: {
+                headerIcon("ellipsis")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("自动签到设置")
+            .popover(isPresented: $showAutoSignPopover, arrowEdge: .top) {
+                autoSignPopover
+                    .presentationCompactAdaptation(.popover)
             }
         }
-        .task { await load() }
+        .padding(.top, 4)
+    }
+
+    private var autoSignPopover: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Toggle(isOn: Binding(
+                get: { app.data.preferences.autoLocationSignEnabled },
+                set: { value in app.updatePreferences { $0.autoLocationSignEnabled = value } }
+            )) {
+                Text("位置签到自动签")
+                    .font(.headline)
+            }
+            .tint(Color(uiColor: .systemGreen))
+
+            if app.data.preferences.autoLocationSignEnabled {
+                Divider()
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("自动签账号")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Picker("自动签账号", selection: Binding(
+                        get: { app.data.preferences.autoLocationSignIncludeOthers },
+                        set: { value in app.updatePreferences { $0.autoLocationSignIncludeOthers = value } }
+                    )) {
+                        Text("仅自己").tag(false)
+                        Text("带上其他账号").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
+                Toggle(isOn: Binding(
+                    get: { app.data.preferences.autoLocationSignInBackground },
+                    set: { value in app.updatePreferences { $0.autoLocationSignInBackground = value } }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("后台自动签")
+                            .font(.subheadline.weight(.medium))
+                        Text("需定位权限始终允许，耗电增加")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(Color(uiColor: .systemGreen))
+            }
+        }
+        .padding(18)
+        .frame(width: 300)
+    }
+
+    private func headerIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(.primary)
+            .frame(width: 44, height: 44)
+            .background(Color.appElevated, in: Circle())
+            .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.06), radius: 8, y: 2)
+            .contentShape(Circle())
     }
 
     private var ongoingActivities: [SignActivity] {

@@ -10,7 +10,6 @@ struct SettingsView: View {
         ScrollView {
             VStack(spacing: 16) {
                 signPreferences
-                autoLocationSignCard
                 forceSignCard
                 statisticsCard
                 imageCacheCard
@@ -51,56 +50,6 @@ struct SettingsView: View {
                     settingsRow(icon: "person.crop.square", color: Color(uiColor: .secondaryLabel), title: "我的人脸照片", detail: "\(app.faces(for: phone).count)/5")
                 }
                 .buttonStyle(PressableButtonStyle())
-            }
-        }
-        .card()
-    }
-
-    private var autoLocationSignCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: Binding(
-                get: { app.data.preferences.autoLocationSignEnabled },
-                set: { value in app.updatePreferences { $0.autoLocationSignEnabled = value } }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("位置签到自动签")
-                        .font(.subheadline.weight(.medium))
-                    Text("检测进行中的位置签到，自动用该课程上次保存的位置签到；有人脸要求会复用已保存的人脸照片；超出范围、缺照片、需验证码或已签到都会跳过。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .tint(Color(uiColor: .systemGreen))
-
-            if app.data.preferences.autoLocationSignEnabled {
-                Picker("自动签账号", selection: Binding(
-                    get: { app.data.preferences.autoLocationSignIncludeOthers },
-                    set: { value in app.updatePreferences { $0.autoLocationSignIncludeOthers = value } }
-                )) {
-                    Text("仅自己").tag(false)
-                    Text("带上其他账号").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .readableWidth()
-                Text(app.data.preferences.autoLocationSignIncludeOthers
-                     ? "会按顺序为当前账号和已添加且未过期的代签账号自动签到；失败最多尝试 2 次。"
-                     : "只自动签当前登录账号；代签账号仍需手动操作。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                Toggle(isOn: Binding(
-                    get: { app.data.preferences.autoLocationSignInBackground },
-                    set: { value in app.updatePreferences { $0.autoLocationSignInBackground = value } }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("后台自动签")
-                            .font(.subheadline.weight(.medium))
-                        Text("需要把系统定位权限设为“始终允许”；状态栏会显示定位图标并增加耗电，锁屏后仍会轮询。App 被上滑杀掉后需重新打开。")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .tint(Color(uiColor: .systemGreen))
             }
         }
         .card()
