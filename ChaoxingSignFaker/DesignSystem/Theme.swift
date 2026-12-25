@@ -121,12 +121,19 @@ struct GlassPanelModifier: ViewModifier {
 
 struct GlassCapsuleModifier: ViewModifier {
     var interactive: Bool = false
+    var clear: Bool = false
     @Environment(\.colorScheme) private var colorScheme
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            if interactive {
+            if clear {
+                if interactive {
+                    content.glassEffect(.clear.interactive(), in: Capsule())
+                } else {
+                    content.glassEffect(.clear, in: Capsule())
+                }
+            } else if interactive {
                 content.glassEffect(.regular.interactive(), in: Capsule())
             } else {
                 content.glassEffect(.regular, in: Capsule())
@@ -151,8 +158,8 @@ extension View {
         modifier(GlassPanelModifier(cornerRadius: cornerRadius, interactive: interactive))
     }
 
-    func glassCapsule(interactive: Bool = false) -> some View {
-        modifier(GlassCapsuleModifier(interactive: interactive))
+    func glassCapsule(interactive: Bool = false, clear: Bool = false) -> some View {
+        modifier(GlassCapsuleModifier(interactive: interactive, clear: clear))
     }
 
     /// Keeps the system TabView tab bar native. On iOS 26 it gets Liquid Glass;

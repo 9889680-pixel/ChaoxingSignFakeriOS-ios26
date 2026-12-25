@@ -238,7 +238,7 @@ private struct CodaTabBar: View {
         .frame(height: contentHeight)
         .padding(innerInset)
         .tabBarTouchBarrier()
-        .glassCapsule(interactive: true)
+        .glassCapsule(interactive: true, clear: true)
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: isPressing ? 16 : 12, y: isPressing ? 6 : 4)
         .scaleEffect(isPressing ? (isDragging ? 1.004 : 1.008) : 1.0)
         .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isPressing)
