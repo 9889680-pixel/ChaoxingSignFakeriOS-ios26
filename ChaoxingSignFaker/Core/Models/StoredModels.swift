@@ -111,6 +111,8 @@ struct StoredSession: Codable, Hashable, Identifiable {
 
 struct Preferences: Codable, Hashable {
     var alwaysForceSign: Bool = false
+    var autoLocationSignEnabled: Bool = false
+    var autoLocationSignIncludeOthers: Bool = false
     var customizedUserAgent: String = ""
     var customizedPackageName: String = ""
     var isAllowExternalProviderFetchInformation: Bool = false
@@ -122,7 +124,8 @@ struct Preferences: Codable, Hashable {
     var displayRankCount: Int = 10
 
     enum CodingKeys: String, CodingKey {
-        case alwaysForceSign, customizedUserAgent, customizedPackageName
+        case alwaysForceSign, autoLocationSignEnabled, autoLocationSignIncludeOthers
+        case customizedUserAgent, customizedPackageName
         case isAllowExternalProviderFetchInformation, neverAskSaveFavoriteLocation
         case disableAnalysisRank, hideAnalysisRankSchoolName, analysisRankName
         case selectedAnalysisRankSchoolName, displayRankCount
@@ -133,6 +136,8 @@ struct Preferences: Codable, Hashable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         alwaysForceSign = try container.decodeIfPresent(Bool.self, forKey: .alwaysForceSign) ?? false
+        autoLocationSignEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoLocationSignEnabled) ?? false
+        autoLocationSignIncludeOthers = try container.decodeIfPresent(Bool.self, forKey: .autoLocationSignIncludeOthers) ?? false
         customizedUserAgent = try container.decodeIfPresent(String.self, forKey: .customizedUserAgent) ?? ""
         customizedPackageName = try container.decodeIfPresent(String.self, forKey: .customizedPackageName) ?? ""
         isAllowExternalProviderFetchInformation = try container.decodeIfPresent(Bool.self, forKey: .isAllowExternalProviderFetchInformation) ?? false
