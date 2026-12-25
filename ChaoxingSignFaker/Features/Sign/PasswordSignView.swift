@@ -35,11 +35,13 @@ struct PasswordSignView: View {
             }
             .padding(.horizontal, AppTheme.pagePadding)
             .readableWidth()
-            .padding(.vertical, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 14 + TabChromeMetrics.scrollBottomPadding)
         }
         .background { AppBackdrop() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             pinnedPrimaryActionBar
+                .padding(.bottom, TabChromeMetrics.tabBarClearance)
         }
         .navigationTitle(destination.isSignOut ? "签退码" : "签到码")
         .navigationBarTitleDisplayMode(.inline)

@@ -119,6 +119,8 @@ enum TabChromeMetrics {
     /// Floating bar top = 64pt bar + 24pt bottom margin = 88pt above the
     /// physical bottom; 112pt scroll padding leaves 24pt breathing room.
     static let scrollBottomPadding: CGFloat = 112
+    /// Height from the physical bottom edge to the top of the floating bar.
+    static let tabBarClearance: CGFloat = 88
 }
 
 /// Coda's `PageSlide` timing: 0.38s timing curve (0.32, 0.72, 0, 1).
