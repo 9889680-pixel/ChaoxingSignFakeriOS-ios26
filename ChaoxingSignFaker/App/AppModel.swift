@@ -312,6 +312,14 @@ final class AppModel {
         }
     }
 
+    /// Prefer saved face photos that never failed, then those used most often.
+    private func preferredFace(for phoneNumber: String) -> FaceImage? {
+        faces(for: phoneNumber).sorted { lhs, rhs in
+            if lhs.isFailureBefore != rhs.isFailureBefore { return !lhs.isFailureBefore }
+            return lhs.useCount > rhs.useCount
+        }.first
+    }
+
     private func blockAutoSign(_ id: Int64, message: String? = nil) {
         autoSignBlockedIDs.insert(id)
         if let message, !message.isEmpty {
@@ -342,10 +350,6 @@ final class AppModel {
             if flow.status == .expired { blockAutoSign(activity.id) }
             return
         }
-        guard !flow.isFaceRequired else {
-            blockAutoSign(activity.id, message: "自动签到暂停：\(activity.course.courseName) 需要人脸识别，请手动签到")
-            return
-        }
         guard let target = flow.locationDetail, target.isAvailable, target.range > 0 else {
             blockAutoSign(activity.id)
             return
@@ -361,11 +365,30 @@ final class AppModel {
         let includeOthers = data.preferences.autoLocationSignIncludeOthers
         let selectable = flow.accounts.filter { !$0.isObsolete && (includeOthers || $0.isSelf) }
         guard !selectable.isEmpty else { return }
+        if flow.isFaceRequired {
+            var missingNames: [String] = []
+            for account in selectable {
+                let phone = account.isSelf ? (client.phoneNumber) : account.id
+                if let face = preferredFace(for: phone) {
+                    flow.faceChoices[account.id] = .stored(face.objectId)
+                } else {
+                    missingNames.append(account.name)
+                }
+            }
+            guard missingNames.isEmpty else {
+                blockAutoSign(
+                    activity.id,
+                    message: "自动签到跳过：\(activity.course.courseName) 需要人脸照片，请先为 \(missingNames.joined(separator: "、")) 保存人脸照片"
+                )
+                return
+            }
+        }
         flow.selection = Set(selectable.map(\.id))
         flow.location = stored.signLocation
-        flow.startOrResumeSign { [weak flow] _, _ in
+        flow.startOrResumeSign { [weak flow] account, client in
             guard let flow else { throw AppError.cancelled }
-            return SignPayload(location: flow.location, faceObjectID: nil)
+            let faceID = try await flow.faceObjectID(for: account, client: client)
+            return SignPayload(location: flow.location, faceObjectID: faceID)
         }
         let deadline = Date().addingTimeInterval(60)
         var hitCaptcha = false

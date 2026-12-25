@@ -65,7 +65,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("位置签到自动签")
                         .font(.subheadline.weight(.medium))
-                    Text("检测进行中的位置签到，自动用该课程上次保存的位置签到；超出范围、需人脸或验证码、已签到都会跳过。")
+                    Text("检测进行中的位置签到，自动用该课程上次保存的位置签到；有人脸要求会复用已保存的人脸照片；超出范围、缺照片、需验证码或已签到都会跳过。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
