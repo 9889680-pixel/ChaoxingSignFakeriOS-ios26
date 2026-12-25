@@ -82,36 +82,29 @@ struct PendingSignsView: View {
 
     private var headerActions: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Button {
-                    Task { await load() }
-                } label: {
-                    headerIcon("arrow.clockwise")
-                }
-                .buttonStyle(.plain)
-                .disabled(app.isLoadingPendingActivities)
-                .accessibilityLabel("刷新待签到")
-
-                Rectangle()
-                    .fill(Color.primary.opacity(0.12))
-                    .frame(width: 1, height: 22)
-
-                Button {
-                    showAutoSignPopover = true
-                } label: {
-                    headerIcon("ellipsis")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("自动签到设置")
-                .popover(isPresented: $showAutoSignPopover, arrowEdge: .top) {
-                    autoSignPopover
-                        .presentationCompactAdaptation(.popover)
-                }
+            Button {
+                Task { await load() }
+            } label: {
+                headerIcon("arrow.clockwise")
             }
-            .padding(4)
-            .glassCapsule(interactive: false, clear: true)
-            .shadow(color: Color.black.opacity(0.08), radius: 10, y: 3)
+            .buttonStyle(.plain)
+            .disabled(app.isLoadingPendingActivities)
+            .accessibilityLabel("刷新待签到")
+
+            Button {
+                showAutoSignPopover = true
+            } label: {
+                headerIcon("ellipsis")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("自动签到设置")
+            .popover(isPresented: $showAutoSignPopover, arrowEdge: .top) {
+                autoSignPopover
+                    .presentationCompactAdaptation(.popover)
+            }
         }
+        .padding(4)
+        .glassCapsule(interactive: true, clear: false)
     }
 
     private var autoSignPopover: some View {
