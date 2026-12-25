@@ -1,34 +1,17 @@
 import SwiftUI
 
 struct SettingsView: View {
-    private enum ClientPreset: String, CaseIterable {
-        case standard = "学习通"
-        case xueZaiXiDian = "学在西电"
-        case custom = "自定义 UA"
-    }
-
-    private enum ClientField {
-        case userAgent
-        case packageName
-    }
-
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showLogoutAlert = false
-    @State private var preset: ClientPreset = .standard
-    @State private var customUA = ""
-    @State private var customPackage = ""
     @State private var imageCacheBytes: Int64 = 0
     @State private var isClearingImageCache = false
-    @FocusState private var focusedField: ClientField?
-
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 signPreferences
                 autoLocationSignCard
                 forceSignCard
-                clientCard
                 statisticsCard
                 imageCacheCard
                 logoutButton
@@ -41,13 +24,6 @@ struct SettingsView: View {
         .background { AppBackdrop() }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("完成") { focusedField = nil }
-            }
-        }
-        .onAppear(perform: loadClientFields)
         .task { await refreshImageCache() }
         .alert("退出登录？", isPresented: $showLogoutAlert) {
             Button("取消", role: .cancel) {}
@@ -131,62 +107,6 @@ struct SettingsView: View {
                 }
             }
             .tint(.appAccent)
-        }
-        .card()
-    }
-
-    private var clientCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "客户端标识", subtitle: "修改后会在下次请求生效；异常时请恢复默认")
-            Picker("客户端", selection: $preset) {
-                ForEach(ClientPreset.allCases, id: \.self) { item in
-                    Text(item.rawValue).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            if preset == .custom {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("USER_AGENT")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    TextField("Dalvik/2.1.0 …", text: $customUA, axis: .vertical)
-                        .focused($focusedField, equals: .userAgent)
-                        .font(.system(.caption, design: .monospaced))
-                        .lineLimit(3...5)
-                        .padding(10)
-                        .background(Color.appElevated)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Text("包名")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    TextField("com.chaoxing.mobile", text: $customPackage)
-                        .focused($focusedField, equals: .packageName)
-                        .font(.system(.caption, design: .monospaced))
-                        .padding(10)
-                        .background(Color.appElevated)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-            }
-
-            Button("保存客户端设置") {
-                focusedField = nil
-                app.updatePreferences { preferences in
-                    switch preset {
-                    case .standard:
-                        preferences.customizedUserAgent = ""
-                        preferences.customizedPackageName = ""
-                    case .xueZaiXiDian:
-                        preferences.customizedUserAgent = ClientInfo.xueZaiXiDianIdentity
-                        preferences.customizedPackageName = ""
-                    case .custom:
-                        preferences.customizedUserAgent = customUA.trimmingCharacters(in: .whitespacesAndNewlines)
-                        preferences.customizedPackageName = customPackage.trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
-                }
-                app.toast = ToastMessage(text: "客户端设置已保存", isError: false)
-            }
-            .buttonStyle(SecondaryButtonStyle())
         }
         .card()
     }
@@ -327,18 +247,5 @@ struct SettingsView: View {
         .padding(.vertical, 8)
         .background(Color.appElevated)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func loadClientFields() {
-        let preferences = app.data.preferences
-        customUA = preferences.customizedUserAgent
-        customPackage = preferences.customizedPackageName
-        if preferences.customizedUserAgent == ClientInfo.xueZaiXiDianIdentity {
-            preset = .xueZaiXiDian
-        } else if preferences.customizedUserAgent.isEmpty {
-            preset = .standard
-        } else {
-            preset = .custom
-        }
     }
 }

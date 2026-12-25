@@ -138,7 +138,8 @@ struct Preferences: Codable, Hashable {
         alwaysForceSign = try container.decodeIfPresent(Bool.self, forKey: .alwaysForceSign) ?? false
         autoLocationSignEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoLocationSignEnabled) ?? false
         autoLocationSignIncludeOthers = try container.decodeIfPresent(Bool.self, forKey: .autoLocationSignIncludeOthers) ?? false
-        customizedUserAgent = try container.decodeIfPresent(String.self, forKey: .customizedUserAgent) ?? ""
+        let storedUA = try container.decodeIfPresent(String.self, forKey: .customizedUserAgent) ?? ""
+        customizedUserAgent = storedUA == "@@xuezaixidian" ? "" : storedUA
         customizedPackageName = try container.decodeIfPresent(String.self, forKey: .customizedPackageName) ?? ""
         isAllowExternalProviderFetchInformation = try container.decodeIfPresent(Bool.self, forKey: .isAllowExternalProviderFetchInformation) ?? false
         neverAskSaveFavoriteLocation = try container.decodeIfPresent(Bool.self, forKey: .neverAskSaveFavoriteLocation) ?? false

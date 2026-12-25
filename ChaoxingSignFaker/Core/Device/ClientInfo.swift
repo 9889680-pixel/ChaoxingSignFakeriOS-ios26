@@ -13,7 +13,6 @@ struct ClientInfo: Hashable {
 
     static let customIdentity = "@@custom"
     static let defaultIdentity = "@@default"
-    static let xueZaiXiDianIdentity = "@@xuezaixidian"
 
     static let `default` = ClientInfo(
         identity: defaultIdentity,
@@ -27,23 +26,12 @@ struct ClientInfo: Hashable {
         isCustom: false
     )
 
-    static let xueZaiXiDian = ClientInfo(
-        identity: xueZaiXiDianIdentity,
-        packageName: "com.chaoxing.mobile.xuezaixidian",
-        displayName: "学在西电",
-        userAgentTemplate: "",
-        productID: "1000149",
-        versionName: "6.3.7",
-        versionCode: "6005",
-        apiVersion: "249",
-        isCustom: false
-    )
-
-    static let presets: [ClientInfo] = [.default, .xueZaiXiDian]
+    static let presets: [ClientInfo] = [.default]
 
     static func resolve(userAgent: String, packageName: String) -> ClientInfo {
         guard DeviceInfoBuilder.isValidUserAgent(userAgent) else { return .default }
         if userAgent.isEmpty { return .default }
+        if userAgent == "@@xuezaixidian" { return .default }
         if let preset = presets.first(where: { $0.identity == userAgent }) { return preset }
         return ClientInfo(
             identity: customIdentity,
