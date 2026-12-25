@@ -1,117 +1,37 @@
 import SwiftUI
-import UIKit
 
-/// Mirrors Coda's custom phone tab interface: three always-mounted pages in a
-/// horizontal push transition, with a full-width floating glass bar that stays put.
+/// Native iOS tab bar: on iOS 26 the system renders the Liquid Glass tab bar
+/// with its own selection, press and accessibility behavior.
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @State private var pagerTab: AppTab = .sign
-    @State private var leavingTab: AppTab?
-    @State private var slideCount = 0
 
     var body: some View {
-        ZStack {
-            tabPages
+        @Bindable var app = app
+
+        TabView(selection: $app.selectedTab) {
+            PendingTabContent()
+                .tint(.appAccent)
+                .tabItem { Label("签到", systemImage: "checkmark.circle.fill") }
+                .tag(AppTab.pending)
+
+            SignTabContent()
+                .tint(.appAccent)
+                .tabItem { Label("课程", systemImage: "books.vertical.fill") }
+                .tag(AppTab.sign)
+
+            OtherUsersTabContent()
+                .tint(.appAccent)
+                .tabItem { Label("账号", systemImage: "person.2.fill") }
+                .tag(AppTab.otherUsers)
+
+            SettingsTabContent()
+                .tint(.appAccent)
+                .tabItem { Label("设置", systemImage: "gearshape.fill") }
+                .tag(AppTab.settings)
         }
+        .tint(.primary)
+        .nativeGlassTabBar()
         .softTopScrollEdge()
-        .overlay(alignment: .bottom) {
-            // A flexible overlay that ignores the bottom safe area so the bar
-            // sits 24pt above the physical edge (lower than the 40pt native gap).
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                CodaTabBar(selection: tabSelection, onReselect: popToRoot)
-                    .padding(.horizontal, CodaTabBar.horizontalMargin)
-                    .padding(.bottom, CodaTabBar.bottomMargin)
-            }
-            .ignoresSafeArea(.container, edges: .bottom)
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-        }
-        .onAppear {
-            pagerTab = app.selectedTab
-        }
-        .onChange(of: app.selectedTab) { _, newValue in
-            // Keep external selections (login/logout) in sync without a push.
-            if pagerTab != newValue {
-                pagerTab = newValue
-                leavingTab = nil
-            }
-        }
-    }
-
-    /// Coda's `tabSelection`: every switch pushes the next page in from the
-    /// side its bar item lies on, while the floating bar stays put.
-    private var tabSelection: Binding<AppTab> {
-        Binding(
-            get: { app.selectedTab },
-            set: { newValue in selectTab(newValue) }
-        )
-    }
-
-    private func selectTab(_ tab: AppTab) {
-        let from = app.selectedTab
-        guard tab != from else { return }
-        leavingTab = from
-        // Match Coda: update the selection inside the caller's transaction so the
-        // pill uses its spring, while only the page push uses PageSlide timing.
-        app.selectedTab = tab
-        withAnimation(reduceMotion ? nil : AppAnimationTokens.pageSlide) {
-            pagerTab = tab
-        }
-
-        slideCount += 1
-        let count = slideCount
-        DispatchQueue.main.asyncAfter(deadline: .now() + AppAnimationTokens.pageSlideDuration + 0.3) {
-            guard count == slideCount else { return }
-            leavingTab = nil
-        }
-    }
-
-    private func popToRoot(_ tab: AppTab) {
-        guard tab == .sign, !app.route.isEmpty else { return }
-        app.route.removeAll()
-    }
-
-    @ViewBuilder
-    private var tabPages: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
-            ZStack {
-                page(.pending, width: width) { PendingTabContent() }
-                page(.sign, width: width) { SignTabContent() }
-                page(.otherUsers, width: width) { OtherUsersTabContent() }
-                page(.settings, width: width) { SettingsTabContent() }
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-        }
-    }
-
-    /// Every tab stays mounted. The shown one sits in place and the others wait
-    /// off to the side their bar item lies on, so switching pushes one out as
-    /// the next comes in.
-    @ViewBuilder
-    private func page<Content: View>(
-        _ tab: AppTab,
-        width: CGFloat,
-        @ViewBuilder _ content: () -> Content
-    ) -> some View {
-        let isShown = pagerTab == tab
-        let side: CGFloat = Self.order(of: tab) < Self.order(of: pagerTab) ? -1 : 1
-        content()
-            .offset(x: isShown ? 0 : side * width)
-            .opacity(isShown || leavingTab == tab ? 1 : 0)
-            .allowsHitTesting(app.selectedTab == tab)
-            .zIndex(isShown ? 1 : 0)
-    }
-
-    private static func order(of tab: AppTab) -> Int {
-        switch tab {
-        case .pending: return 0
-        case .sign: return 1
-        case .otherUsers: return 2
-        case .settings: return 3
-        }
     }
 }
 
@@ -126,187 +46,15 @@ extension View {
             self
         }
     }
+
 }
 
-/// Shared layout metrics for the floating tab bar.
+/// Shared layout metrics for pages hosted in the native tab view.
 enum TabChromeMetrics {
-    /// Floating bar top = 64pt bar + 24pt bottom margin = 88pt above the
-    /// physical bottom; 112pt scroll padding leaves 24pt breathing room.
-    static let scrollBottomPadding: CGFloat = 112
-    /// Height from the physical bottom edge to the top of the floating bar.
-    static let tabBarClearance: CGFloat = 88
-}
-
-/// Coda's `PageSlide` timing: 0.38s timing curve (0.32, 0.72, 0, 1).
-enum AppAnimationTokens {
-    static let pageSlideDuration: Double = 0.38
-    static var pageSlide: Animation {
-        .timingCurve(0.32, 0.72, 0, 1, duration: pageSlideDuration)
-    }
-}
-
-/// Coda-style full-width floating glass tab bar.
-/// The reference draws a 12pt inset capsule, 64pt tall (56pt content + 4pt
-/// inner inset), sitting 24pt above the physical bottom edge in screenshots.
-private struct CodaTabBar: View {
-    struct Item: Identifiable {
-        let tab: AppTab
-        let title: String
-        let icon: String
-        var id: AppTab { tab }
-    }
-
-    /// Bar top sits 88pt above physical bottom (64 bar + 24 margin). Scroll
-    /// content uses explicit 112pt bottom padding inside its own ScrollView so
-    /// the last row always rests above the floating bar.
-    static let clearance: CGFloat = TabChromeMetrics.scrollBottomPadding
-    static let horizontalMargin: CGFloat = 12
-    static let bottomMargin: CGFloat = 24
-
-    private static let items: [Item] = [
-        Item(tab: .pending, title: "签到", icon: "checkmark.circle.fill"),
-        Item(tab: .sign, title: "课程", icon: "books.vertical.fill"),
-        Item(tab: .otherUsers, title: "账号", icon: "person.2.fill"),
-        Item(tab: .settings, title: "设置", icon: "gearshape.fill")
-    ]
-
-    @Binding var selection: AppTab
-    var onReselect: (AppTab) -> Void = { _ in }
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dragX: CGFloat?
-    @State private var isDragging = false
-
-    private let innerInset: CGFloat = 4
-    private let contentHeight: CGFloat = 56
-    private var settle: Animation {
-        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 0.82)
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let count = max(Self.items.count, 1)
-            let cellW = max(geo.size.width, 1) / CGFloat(count)
-            let selectedIndex = Self.items.firstIndex { $0.tab == selection } ?? 0
-            let restX = cellW * (CGFloat(selectedIndex) + 0.5)
-            let pillX = isDragging
-                ? min(max(dragX ?? restX, cellW / 2), geo.size.width - cellW / 2)
-                : restX
-            let highlightedIndex = isDragging
-                ? min(max(Int(pillX / cellW), 0), count - 1)
-                : selectedIndex
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(
-                        colorScheme == .dark
-                            ? Color.white.opacity(0.14)
-                            : Color.black.opacity(0.08)
-                    )
-                    .frame(width: max(cellW - 8, 1), height: contentHeight)
-                    .position(x: pillX, y: geo.size.height / 2)
-                    .animation(isDragging ? nil : settle, value: pillX)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-
-                ForEach(Array(Self.items.enumerated()), id: \.element.id) { index, item in
-                    Button {
-                        if selection == item.tab {
-                            onReselect(item.tab)
-                        } else {
-                            withAnimation(settle) { selection = item.tab }
-                        }
-                    } label: {
-                        itemLabel(item, isHighlighted: index == highlightedIndex)
-                            .frame(width: cellW, height: contentHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.title)
-                    .accessibilityAddTraits(selection == item.tab ? .isSelected : [])
-                    .position(x: cellW * (CGFloat(index) + 0.5), y: geo.size.height / 2)
-                }
-            }
-            .contentShape(Rectangle())
-            .simultaneousGesture(dragGesture(cellW: cellW, count: count, width: geo.size.width))
-        }
-        .frame(height: contentHeight)
-        .padding(innerInset)
-        .glassCapsule(interactive: false, clear: true)
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: 12, y: 4)
-    }
-
-    private func itemLabel(_ item: Item, isHighlighted: Bool) -> some View {
-        VStack(spacing: 3) {
-            Image(systemName: item.icon)
-                .font(.system(size: 23, weight: .semibold))
-                .symbolVariant(.fill)
-            Text(item.title)
-                .font(.system(size: 10, weight: .semibold))
-                .lineLimit(1)
-        }
-        .foregroundStyle(Color.black)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// Hold and drag across the bar to move the selection; a plain tap still
-    /// goes through each button's own hit area.
-    private func dragGesture(cellW: CGFloat, count: Int, width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 10)
-            .onChanged { value in
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                isDragging = true
-                dragX = min(max(value.location.x, cellW / 2), width - cellW / 2)
-            }
-            .onEnded { value in
-                guard isDragging else { return }
-                let index = min(max(Int((dragX ?? value.location.x) / cellW), 0), count - 1)
-                let tab = Self.items[index].tab
-                withAnimation(settle) {
-                    selection = tab
-                    dragX = nil
-                    isDragging = false
-                }
-            }
-    }
-}
-
-/// Coda's touch barrier: keeps taps on the floating chrome from reaching the
-/// scroll content underneath while still letting the bar's own buttons receive them.
-private extension View {
-    /// Coda's UIKit barrier is only needed on older systems. On iOS 26 it sits
-    /// over the glass surface and swallows the press that drives
-    /// `.glassEffect(.regular.interactive())`, so iOS 26 lets the glass receive it.
-    @ViewBuilder
-    func tabBarTouchBarrier() -> some View {
-        if #available(iOS 26.0, *) {
-            self
-        } else {
-            blocksTouchPassThrough(in: Capsule())
-        }
-    }
-
-    func blocksTouchPassThrough(in shape: some Shape) -> some View {
-        background {
-            shape.fill(Color.clear)
-                .contentShape(shape)
-                .onTapGesture {}
-                .background(UIKitTouchBarrier())
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-private struct UIKitTouchBarrier: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .clear
-        view.isUserInteractionEnabled = true
-        view.isAccessibilityElement = false
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    /// Extra breathing room above the native tab bar's automatic bottom inset.
+    static let scrollBottomPadding: CGFloat = 24
+    /// Optional extra padding below a pinned bottom action bar.
+    static let tabBarClearance: CGFloat = 8
 }
 
 private struct SignTabContent: View {
