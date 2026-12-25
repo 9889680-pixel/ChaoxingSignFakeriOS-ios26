@@ -20,16 +20,35 @@ enum ImportStatus: String {
 }
 
 enum OtherUserService {
+    /// Import from either a legacy share URL or raw pasted key=value data.
+    static func parseImportText(_ raw: String) -> OtherUserShared? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if let url = URL(string: text), url.scheme != nil, let shared = parseImportURL(url) {
+            return shared
+        }
+        var query = text
+        if let hash = query.firstIndex(of: "#") {
+            query = String(query[query.index(after: hash)...])
+        }
+        if let question = query.firstIndex(of: "?") {
+            query = String(query[query.index(after: question)...])
+        }
+        while query.hasPrefix("?") || query.hasPrefix("#") {
+            query.removeFirst()
+        }
+        return parseImportItems(queryItems(from: query))
+    }
+
     static func parseImportURL(_ url: URL) -> OtherUserShared? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let fragmentItems = queryItems(from: components.fragment)
         let queryItems = components.queryItems ?? []
-        let items: [URLQueryItem]
-        if hasImportFields(fragmentItems) {
-            items = fragmentItems
-        } else {
-            items = queryItems
-        }
+        let items = hasImportFields(fragmentItems) ? fragmentItems : queryItems
+        return parseImportItems(items)
+    }
+
+    private static func parseImportItems(_ items: [URLQueryItem]) -> OtherUserShared? {
         func value(_ name: String) -> String? {
             items.first(where: { $0.name == name })?.value
         }
@@ -51,7 +70,9 @@ enum OtherUserService {
         )
     }
 
-    static func shareURL(store: StoredData, session: StoredSession, selectedFaceIDs: [String]) -> String {
+    /// Raw data payload pasted/QR-transferred between devices. No server or
+    /// URL prefix is involved; everything stays inside the QR/pasteboard text.
+    static func sharePayload(store: StoredData, session: StoredSession, selectedFaceIDs: [String]) -> String {
         let available = store.faceConfigures[session.phoneNumber]?.map(\.objectId) ?? []
         let faces = Array(Set(selectedFaceIDs)).filter { available.contains($0) }.prefix(FaceService.maxImages)
         var items: [(String, String)] = [
@@ -65,8 +86,7 @@ enum OtherUserService {
         if !faces.isEmpty {
             items.append(("face", faces.joined(separator: ",")))
         }
-        let separator = Endpoints.shareURL.hasPrefix("https://") ? "#" : "?"
-        return Endpoints.shareURL + separator + PercentCoding.query(items)
+        return PercentCoding.query(items)
     }
 
     private static func queryItems(from fragment: String?) -> [URLQueryItem] {
@@ -108,7 +128,7 @@ enum OtherUserService {
         }
         let encryptedPassword = shared.encryptedPassword.replacingOccurrences(of: " ", with: "+")
         guard !shared.phoneNumber.isEmpty, !encryptedPassword.isEmpty else {
-            throw AppError.generic("错误的链接格式，请重新打开链接导入")
+            throw AppError.generic("错误的数据格式，请重新复制或扫码导入")
         }
         let existing = store.otherUsers.first(where: { $0.phoneNumber == shared.phoneNumber })
         let uniqueID = shared.uniqueId ?? existing?.uniqueId ?? Crypto.randomHex(byteCount: 16)

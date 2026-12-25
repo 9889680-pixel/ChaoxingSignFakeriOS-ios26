@@ -6,12 +6,12 @@ struct ShareQRSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var selectedFaceIDs: Set<String> = []
-    @State private var showLink = false
+    @State private var showPayload = false
 
     private var faces: [FaceImage] { app.faces(for: session.phoneNumber) }
 
-    private var shareURL: String {
-        OtherUserService.shareURL(
+    private var shareData: String {
+        OtherUserService.sharePayload(
             store: app.data,
             session: session,
             selectedFaceIDs: Array(selectedFaceIDs)
@@ -23,7 +23,7 @@ struct ShareQRSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                     VStack(spacing: 10) {
-                        if let image = OtherUserService.qrImage(from: shareURL, size: 300) {
+                        if let image = OtherUserService.qrImage(from: shareData, size: 300) {
                             Image(uiImage: image)
                                 .interpolation(.none)
                                 .resizable()
@@ -85,28 +85,28 @@ struct ShareQRSheet: View {
                         Label("安全提示", systemImage: "exclamationmark.shield")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Color.appDanger)
-                        Text("该二维码等同于账号密码，任何人获得后都可以使用你的学习通会话。请当面扫码，不要把链接发到群聊或公开网络。")
+                        Text("该二维码等同于账号密码，任何人获得后都可以使用你的学习通会话。请当面扫码，不要把这段数据发到群聊或公开网络。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)
                     }
                     .card()
 
-                    ShareLink(item: shareURL) {
-                        Label("分享链接", systemImage: "square.and.arrow.up")
+                    ShareLink(item: shareData) {
+                        Label("分享数据", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButtonStyle())
 
                     Button {
-                        UIPasteboard.general.string = shareURL
-                        app.toast = ToastMessage(text: "链接已复制", isError: false)
+                        UIPasteboard.general.string = shareData
+                        app.toast = ToastMessage(text: "数据已复制", isError: false)
                     } label: {
-                        Label("复制链接", systemImage: "doc.on.doc")
+                        Label("复制数据", systemImage: "doc.on.doc")
                     }
                     .buttonStyle(SecondaryButtonStyle())
 
-                    Button("查看链接文本") { showLink = true }
+                    Button("查看数据文本") { showPayload = true }
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.appTeal)
                         .buttonStyle(PressableButtonStyle())
@@ -122,15 +122,15 @@ struct ShareQRSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showLink) {
+            .sheet(isPresented: $showPayload) {
                 NavigationStack {
                     ScrollView {
-                        Text(shareURL)
+                        Text(shareData)
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .padding()
                     }
-                    .navigationTitle("导入链接")
+                    .navigationTitle("导入数据")
                     .navigationBarTitleDisplayMode(.inline)
                 }
                 .presentationDetents([.medium])

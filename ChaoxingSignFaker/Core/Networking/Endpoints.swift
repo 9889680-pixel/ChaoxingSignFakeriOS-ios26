@@ -37,7 +37,6 @@ enum Endpoints {
     static let imUserAgent = "Easemob-SDK(Android) 4.9.0.1"
     static let imKey = "SL2(M/eD"
 
-    static let shareURL = "http://cdn.aquamarine5.fun/"
 
     static func url(_ base: String, _ items: [(String, String)]) -> URL {
         PercentCoding.url(base: base, query: items)

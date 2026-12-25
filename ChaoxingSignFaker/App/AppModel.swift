@@ -400,7 +400,7 @@ final class AppModel {
 
     func makeShareURL(selectedFaceIDs: [String]) -> String {
         guard let session = data.loginSession else { return "" }
-        return OtherUserService.shareURL(store: data, session: session, selectedFaceIDs: selectedFaceIDs)
+        return OtherUserService.sharePayload(store: data, session: session, selectedFaceIDs: selectedFaceIDs)
     }
 
     func addOtherUser(phoneNumber: String, password: String) async throws {
@@ -463,7 +463,7 @@ final class AppModel {
 
     func handleImportURL(_ url: URL) async {
         guard let shared = OtherUserService.parseImportURL(url) else {
-            toast = ToastMessage(text: "错误的链接格式，请重新打开链接导入", isError: true)
+            toast = ToastMessage(text: "错误的数据格式，请重新复制或扫码导入", isError: true)
             return
         }
         if phase == .main {

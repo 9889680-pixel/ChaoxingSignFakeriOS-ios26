@@ -1254,21 +1254,12 @@ struct QRCodeSignView: View {
             return
         }
         coordinator.isScanning = false
-        if let url = URL(string: code), OtherUserService.parseImportURL(url) != nil {
+        if let shared = OtherUserService.parseImportText(code) {
             Task {
-                await app.handleImportURL(url)
+                await app.importShared(shared)
                 dismiss()
             }
             return
-        }
-        if code.hasPrefix("cxsignfaker://import") {
-            if let url = URL(string: code), let shared = OtherUserService.parseImportURL(url) {
-                Task {
-                    await app.importShared(shared)
-                    dismiss()
-                }
-                return
-            }
         }
         do {
             let parsed = try SignHelper.parseQRCode(code)

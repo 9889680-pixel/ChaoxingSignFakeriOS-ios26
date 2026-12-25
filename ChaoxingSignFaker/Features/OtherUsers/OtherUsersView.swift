@@ -60,7 +60,7 @@ struct OtherUsersView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("扫描同学的分享二维码，或粘贴导入链接。所有账号会一并保存在本机。")
+            Text("扫描同学的分享二维码，或粘贴导入数据。所有账号会一并保存在本机。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineSpacing(2)
@@ -170,7 +170,7 @@ struct OtherUsersView: View {
             } label: {
                 HStack {
                     Image(systemName: "link.badge.plus")
-                    Text("添加或粘贴导入链接")
+                    Text("添加或粘贴导入数据")
                 }
             }
             .buttonStyle(SecondaryButtonStyle())
@@ -189,11 +189,11 @@ struct OtherUsersView: View {
 
     private func handleImportCode(_ code: String) {
         showScanner = false
-        guard let url = URL(string: code) else {
-            app.toast = ToastMessage(text: "二维码内容不是有效链接", isError: true)
+        guard let shared = OtherUserService.parseImportText(code) else {
+            app.toast = ToastMessage(text: "二维码数据格式不正确", isError: true)
             return
         }
-        Task { await app.handleImportURL(url) }
+        Task { await app.importShared(shared) }
     }
 }
 
@@ -288,12 +288,12 @@ struct AddOtherUserSheet: View {
 
                     Divider()
 
-                    Text("或者粘贴同学分享的链接：")
+                    Text("或者粘贴同学分享的数据：")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    TextField("导入链接", text: $link, axis: .vertical)
+                    TextField("粘贴导入数据", text: $link, axis: .vertical)
                         .lineLimit(2...4)
                         .focused($focusedField, equals: .link)
                         .padding(12)
@@ -306,9 +306,8 @@ struct AddOtherUserSheet: View {
                     .buttonStyle(SecondaryButtonStyle())
 
                     Button("导入") {
-                        guard let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
-                              let shared = OtherUserService.parseImportURL(url) else {
-                            errorMessage = "链接格式不正确"
+                        guard let shared = OtherUserService.parseImportText(link) else {
+                            errorMessage = "数据格式不正确"
                             return
                         }
                         focusedField = nil
