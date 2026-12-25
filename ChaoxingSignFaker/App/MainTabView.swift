@@ -174,6 +174,8 @@ private struct CodaTabBar: View {
     var onReselect: (AppTab) -> Void = { _ in }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dragX: CGFloat?
+    @State private var isDragging = false
 
     private let innerInset: CGFloat = 4
     private let contentHeight: CGFloat = 56
@@ -186,7 +188,13 @@ private struct CodaTabBar: View {
             let count = max(Self.items.count, 1)
             let cellW = max(geo.size.width, 1) / CGFloat(count)
             let selectedIndex = Self.items.firstIndex { $0.tab == selection } ?? 0
-            let pillX = cellW * (CGFloat(selectedIndex) + 0.5)
+            let restX = cellW * (CGFloat(selectedIndex) + 0.5)
+            let pillX = isDragging
+                ? min(max(dragX ?? restX, cellW / 2), geo.size.width - cellW / 2)
+                : restX
+            let highlightedIndex = isDragging
+                ? min(max(Int(pillX / cellW), 0), count - 1)
+                : selectedIndex
 
             ZStack(alignment: .leading) {
                 Capsule()
@@ -197,7 +205,7 @@ private struct CodaTabBar: View {
                     )
                     .frame(width: max(cellW - 8, 1), height: contentHeight)
                     .position(x: pillX, y: geo.size.height / 2)
-                    .animation(settle, value: pillX)
+                    .animation(isDragging ? nil : settle, value: pillX)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
 
@@ -209,7 +217,7 @@ private struct CodaTabBar: View {
                             withAnimation(settle) { selection = item.tab }
                         }
                     } label: {
-                        itemLabel(item, isHighlighted: index == selectedIndex)
+                        itemLabel(item, isHighlighted: index == highlightedIndex)
                             .frame(width: cellW, height: contentHeight)
                             .contentShape(Rectangle())
                     }
@@ -219,6 +227,8 @@ private struct CodaTabBar: View {
                     .position(x: cellW * (CGFloat(index) + 0.5), y: geo.size.height / 2)
                 }
             }
+            .contentShape(Rectangle())
+            .simultaneousGesture(dragGesture(cellW: cellW, count: count, width: geo.size.width))
         }
         .frame(height: contentHeight)
         .padding(innerInset)
@@ -237,6 +247,27 @@ private struct CodaTabBar: View {
         }
         .foregroundStyle(Color.black)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Hold and drag across the bar to move the selection; a plain tap still
+    /// goes through each button's own hit area.
+    private func dragGesture(cellW: CGFloat, count: Int, width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                isDragging = true
+                dragX = min(max(value.location.x, cellW / 2), width - cellW / 2)
+            }
+            .onEnded { value in
+                guard isDragging else { return }
+                let index = min(max(Int((dragX ?? value.location.x) / cellW), 0), count - 1)
+                let tab = Self.items[index].tab
+                withAnimation(settle) {
+                    selection = tab
+                    dragX = nil
+                    isDragging = false
+                }
+            }
     }
 }
 
