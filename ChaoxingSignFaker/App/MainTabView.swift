@@ -206,7 +206,9 @@ private struct CodaTabBar: View {
                     pillHeight: contentHeight,
                     animateMovement: !isDragging && !reduceMotion,
                     lifted: isPressing,
-                    restingColor: UIColor.white.withAlphaComponent(0.16)
+                    restingColor: colorScheme == .dark
+                        ? UIColor.white.withAlphaComponent(0.10)
+                        : UIColor.black.withAlphaComponent(0.075)
                 )
                 .frame(width: geo.size.width, height: contentHeight)
                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
@@ -236,9 +238,8 @@ private struct CodaTabBar: View {
         .frame(height: contentHeight)
         .padding(innerInset)
         .tabBarTouchBarrier()
-        .background(Color.black.opacity(0.94), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.28), radius: isPressing ? 16 : 12, y: isPressing ? 6 : 4)
+        .glassCapsule(interactive: true, clear: true)
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: isPressing ? 16 : 12, y: isPressing ? 6 : 4)
         .scaleEffect(isPressing ? (isDragging ? 1.004 : 1.008) : 1.0)
         .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isPressing)
         .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isDragging)
@@ -253,7 +254,7 @@ private struct CodaTabBar: View {
                 .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(isHighlighted ? Color.white : Color.white.opacity(0.55))
+        .foregroundStyle(Color.black)
         .animation(.easeOut(duration: 0.12), value: isHighlighted)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
