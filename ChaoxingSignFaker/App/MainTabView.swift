@@ -15,6 +15,7 @@ struct MainTabView: View {
         ZStack {
             tabPages
         }
+        .softTopScrollEdge()
         .overlay(alignment: .bottom) {
             // A flexible overlay that ignores the bottom safe area so the bar
             // sits 24pt above the physical edge (lower than the 40pt native gap).
@@ -110,6 +111,19 @@ struct MainTabView: View {
         case .sign: return 1
         case .otherUsers: return 2
         case .settings: return 3
+        }
+    }
+}
+
+extension View {
+    /// iOS 26's native soft scroll-edge effect: a subtle blur transition where
+    /// content slides under the top navigation bar, without an opaque mask.
+    @ViewBuilder
+    func softTopScrollEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
         }
     }
 }
