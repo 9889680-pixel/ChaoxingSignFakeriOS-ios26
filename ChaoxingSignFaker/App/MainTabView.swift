@@ -14,10 +14,6 @@ struct MainTabView: View {
     var body: some View {
         ZStack {
             tabPages
-                // Keep scroll content clear of the floating Coda-style bar.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Color.clear.frame(height: CodaTabBar.clearance)
-                }
         }
         .overlay(alignment: .bottom) {
             // A flexible overlay that ignores the bottom safe area so the bar
@@ -100,6 +96,12 @@ struct MainTabView: View {
         let isShown = pagerTab == tab
         let side: CGFloat = Self.order(of: tab) < Self.order(of: pagerTab) ? -1 : 1
         content()
+            // Coda applies the floating chrome clearance around the page's
+            // NavigationStack itself, so the inner ScrollView really gets the
+            // inset instead of being clipped by the GeometryReader wrapper.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: CodaTabBar.clearance)
+            }
             .offset(x: isShown ? 0 : side * width)
             .opacity(isShown || leavingTab == tab ? 1 : 0)
             .allowsHitTesting(app.selectedTab == tab)
@@ -134,9 +136,9 @@ private struct CodaTabBar: View {
         var id: AppTab { tab }
     }
 
-    /// 64pt bar + bottom gap; scroll content uses 70pt clearance so the last
-    /// row can rest just above the bar.
-    static let clearance: CGFloat = 70
+    /// Coda's clearance: tab bar height + bottom margin + breathing room.
+    /// 64 + 24 + 20 = 108pt so the last row rests fully above the bar.
+    static let clearance: CGFloat = 108
     static let horizontalMargin: CGFloat = 12
     static let bottomMargin: CGFloat = 24
 
@@ -242,9 +244,9 @@ private struct CodaTabBar: View {
                       abs(value.translation.width) >= 8 else { return }
                 isDragging = true
                 dragX = value.location.x
-                let index = min(max(Int(value.location.x / cellW), 0), count - 1)
-                let tab = Self.items[index].tab
-                if tab != selection { selection = tab }
+                // Keep the pill under the finger while dragging, but do not
+                // change the selected page yet. Native UITabBarController
+                // (Aidoku) only commits a tab change on touch-up.
             }
             .onEnded { value in
                 let wasDragging = isDragging
