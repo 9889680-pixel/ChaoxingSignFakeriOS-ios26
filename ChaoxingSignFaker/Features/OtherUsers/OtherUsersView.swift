@@ -21,8 +21,9 @@ struct OtherUsersView: View {
             .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
         }
         .background { AppBackdrop() }
-        .navigationTitle("代签")
+        .navigationTitle("账号")
         .navigationBarTitleDisplayMode(.large)
+        .task { await app.refreshMissingOtherUserPictures() }
         .fullScreenCover(isPresented: $showScanner) {
             QRScannerScreen(onCode: handleImportCode, onFailure: { _ in })
         }
@@ -103,24 +104,18 @@ struct OtherUsersView: View {
 
     private var otherUsersSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "已添加账号", subtitle: "\(app.data.otherUsers.count) 个代签账号")
+            SectionHeader(title: "已添加账号", subtitle: "\(app.data.otherUsers.count) 个账号")
             if app.data.otherUsers.isEmpty {
                 EmptyStateView(
                     icon: "person.2",
-                    title: "还没有代签账号",
+                    title: "还没有账号",
                     message: "让对方打开「代签」页生成二维码，扫码即可导入。"
                 )
                 .card()
             } else {
                 ForEach(app.data.otherUsers) { session in
                     HStack(spacing: 12) {
-                        ZStack {
-                            Circle().fill(Color.appPurple.opacity(0.14))
-                            Text(String(session.name.prefix(1)))
-                                .font(.system(.headline, design: .rounded))
-                                .foregroundStyle(Color.appPurple)
-                        }
-                        .frame(width: 44, height: 44)
+                        AsyncAvatar(url: session.pictureURL ?? "", name: session.name, size: 44)
 
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
@@ -334,7 +329,7 @@ struct AddOtherUserSheet: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .background { AppBackdrop() }
-            .navigationTitle("添加代签用户")
+            .navigationTitle("添加账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

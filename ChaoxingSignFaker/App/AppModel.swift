@@ -11,6 +11,9 @@ final class AppModel {
     var client: ChaoxingClient?
     var courses: [ChaoxingCourse] = []
     var activitiesByCourse: [String: [SignActivity]] = [:]
+    var pendingActivities: [SignActivity] = []
+    var didLoadPendingActivities = false
+    var isLoadingPendingActivities = false
     var lessonReminders: [LessonSignReminder] = []
     var imReminders: [GroupSignActivity] = []
     var isLoadingCourses = false
@@ -28,6 +31,7 @@ final class AppModel {
     private var didReportIMRealtimeFailure = false
     private var didReportTimetableFailure = false
     private var isRefreshingTimetable = false
+    private var isRefreshingOtherUserPictures = false
     private var resolvingIMReminderIDs: Set<Int64> = []
     private var lastIMReminderResolution: [Int64: Date] = [:]
     private var cloneBackup: (client: ChaoxingClient, courses: [ChaoxingCourse], route: [Route])?
@@ -143,6 +147,9 @@ final class AppModel {
         imConfigCache.removeAll()
         courses = []
         activitiesByCourse = [:]
+        pendingActivities = []
+        didLoadPendingActivities = false
+        isLoadingPendingActivities = false
         lessonReminders = []
         imReminders = []
         resolvingIMReminderIDs.removeAll()
@@ -200,6 +207,66 @@ final class AppModel {
         }
     }
 
+    /// Refreshes the cross-course "待签到" list. One request per course is
+    /// issued concurrently and results are also written back to the course cache.
+    func refreshPendingActivities() async {
+        guard let client, !isLoadingPendingActivities else { return }
+        isLoadingPendingActivities = true
+        defer { isLoadingPendingActivities = false }
+        if courses.isEmpty {
+            await loadCourses(silent: true)
+        }
+        let snapshot = courses
+        guard !snapshot.isEmpty else {
+            pendingActivities = []
+            didLoadPendingActivities = true
+            return
+        }
+        let (all, failures) = await ActivityService.fetchAllActivities(client: client, courses: snapshot)
+        guard self.client === client else { return }
+        if failures == snapshot.count && all.isEmpty {
+            if !didLoadPendingActivities {
+                toast = ToastMessage(text: "获取签到活动失败，请稍后重试", isError: true)
+            }
+            didLoadPendingActivities = true
+            return
+        }
+        var grouped: [String: [SignActivity]] = [:]
+        for activity in all {
+            grouped[activity.course.id, default: []].append(activity)
+        }
+        activitiesByCourse.merge(grouped) { _, new in new }
+        pendingActivities = all
+            .filter { !$0.isEnded && ($0.status == 1 || $0.status == 0) }
+            .sorted { lhs, rhs in
+                if (lhs.status == 1) != (rhs.status == 1) { return lhs.status == 1 }
+                return lhs.startTime > rhs.startTime
+            }
+        didLoadPendingActivities = true
+    }
+
+    /// Old imported accounts did not store the profile avatar URL. Refresh
+    /// their sessions once and persist the picture for subsequent launches.
+    func refreshMissingOtherUserPictures() async {
+        guard !isRefreshingOtherUserPictures else { return }
+        isRefreshingOtherUserPictures = true
+        defer { isRefreshingOtherUserPictures = false }
+        for session in data.otherUsers {
+            guard (session.pictureURL ?? "").isEmpty, !session.isObsoleteSession else { continue }
+            guard let created = try? await AuthService.restoreClient(
+                from: session,
+                clientInfo: clientInfo,
+                installation: data.installation
+            ) else { continue }
+            otherUserClients[session.phoneNumber] = created
+            let updated = await created.storedSession(isObsolete: false)
+            if let index = data.otherUsers.firstIndex(where: { $0.phoneNumber == session.phoneNumber }) {
+                data.otherUsers[index] = updated
+                save()
+            }
+        }
+    }
+
     func activities(
         for course: ChaoxingCourse,
         force: Bool = false,
@@ -234,13 +301,38 @@ final class AppModel {
     }
 
     func open(_ destination: SignDestination) {
+        guard let destinationRoute = route(for: destination) else {
+            toast = ToastMessage(text: "不支持此签到类型", isError: true)
+            return
+        }
+        route.append(destinationRoute)
+    }
+
+    /// Resolves an activity into a route without changing the sign tab's stack;
+    /// used by the 待签到 tab to push the sign page inside its own navigation.
+    func pendingRoute(for activity: SignActivity) async -> Route? {
+        guard let client else { return nil }
+        do {
+            let destination = try ActivityService.destination(for: activity, client: client)
+            guard let destinationRoute = route(for: destination) else {
+                toast = ToastMessage(text: "不支持此签到类型", isError: true)
+                return nil
+            }
+            return destinationRoute
+        } catch {
+            toast = ToastMessage(text: message(for: error), isError: true)
+            return nil
+        }
+    }
+
+    private func route(for destination: SignDestination) -> Route? {
         switch destination.kind {
-        case .location: route.append(.location(destination))
-        case .photo: route.append(.photo(destination))
-        case .qrCode: route.append(.qr(destination))
-        case .gesture: route.append(.gesture(destination))
-        case .password: route.append(.password(destination))
-        case .unknown: toast = ToastMessage(text: "不支持此签到类型", isError: true)
+        case .location: return .location(destination)
+        case .photo: return .photo(destination)
+        case .qrCode: return .qr(destination)
+        case .gesture: return .gesture(destination)
+        case .password: return .password(destination)
+        case .unknown: return nil
         }
     }
 
@@ -534,6 +626,9 @@ final class AppModel {
             client = clone
             courses = []
             activitiesByCourse.removeAll()
+            pendingActivities = []
+            didLoadPendingActivities = false
+            isLoadingPendingActivities = false
             lessonReminders = []
             imReminders = []
             resolvingIMReminderIDs.removeAll()
@@ -556,6 +651,9 @@ final class AppModel {
         route = backup.route
         cloneBackup = nil
         activitiesByCourse.removeAll()
+        pendingActivities = []
+        didLoadPendingActivities = false
+        isLoadingPendingActivities = false
         lessonReminders = []
         imReminders = []
         resolvingIMReminderIDs.removeAll()

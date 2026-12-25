@@ -8,6 +8,7 @@ enum AppPhase {
 }
 
 enum AppTab: Hashable {
+    case pending
     case sign
     case otherUsers
     case settings

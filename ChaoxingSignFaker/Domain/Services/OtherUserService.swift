@@ -172,7 +172,8 @@ enum OtherUserService {
             uniqueId: uniqueID,
             deviceModel: deviceModel,
             isObsoleteSession: false,
-            isEnhancedDeviceInformation: shared.uniqueId != nil && shared.deviceModel != nil
+            isEnhancedDeviceInformation: shared.uniqueId != nil && shared.deviceModel != nil,
+            pictureURL: profile.pictureURL
         )
 
         if let existing, existing.encryptedPassword == encryptedPassword {

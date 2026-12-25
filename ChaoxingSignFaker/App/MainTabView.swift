@@ -25,6 +25,7 @@ struct MainTabView: View {
                     .padding(.bottom, CodaTabBar.bottomMargin)
             }
             .ignoresSafeArea(.container, edges: .bottom)
+            .ignoresSafeArea(.keyboard, edges: .bottom)
         }
         .onAppear {
             pagerTab = app.selectedTab
@@ -76,6 +77,7 @@ struct MainTabView: View {
         GeometryReader { proxy in
             let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
             ZStack {
+                page(.pending, width: width) { PendingTabContent() }
                 page(.sign, width: width) { SignTabContent() }
                 page(.otherUsers, width: width) { OtherUsersTabContent() }
                 page(.settings, width: width) { SettingsTabContent() }
@@ -104,9 +106,10 @@ struct MainTabView: View {
 
     private static func order(of tab: AppTab) -> Int {
         switch tab {
-        case .sign: return 0
-        case .otherUsers: return 1
-        case .settings: return 2
+        case .pending: return 0
+        case .sign: return 1
+        case .otherUsers: return 2
+        case .settings: return 3
         }
     }
 }
@@ -145,8 +148,9 @@ private struct CodaTabBar: View {
     static let bottomMargin: CGFloat = 24
 
     private static let items: [Item] = [
-        Item(tab: .sign, title: "签到", icon: "checklist"),
-        Item(tab: .otherUsers, title: "代签", icon: "person.2.fill"),
+        Item(tab: .pending, title: "签到", icon: "checkmark.circle.fill"),
+        Item(tab: .sign, title: "课程", icon: "books.vertical.fill"),
+        Item(tab: .otherUsers, title: "账号", icon: "person.2.fill"),
         Item(tab: .settings, title: "设置", icon: "gearshape.fill")
     ]
 
@@ -314,29 +318,43 @@ private struct SignTabContent: View {
         NavigationStack(path: $app.route) {
             CourseListView()
                 .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .courseDetail(let course):
-                        CourseDetailView(course: course)
-                    case .location(let destination):
-                        LocationSignView(destination: destination)
-                    case .photo(let destination):
-                        PhotoSignView(destination: destination)
-                    case .qr(let destination):
-                        QRCodeSignView(destination: destination)
-                    case .gesture(let destination):
-                        GestureSignView(destination: destination)
-                    case .password(let destination):
-                        PasswordSignView(destination: destination)
-                    case .favoriteLocations:
-                        FavoriteLocationsView()
-                    case .faceGallery(let phone):
-                        FaceGalleryView(phoneNumber: phone)
-                    case .imGroups:
-                        IMGroupsView()
-                    case .imGroup(let groups):
-                        IMGroupDetailView(groups: groups)
-                    }
+                    RouteDestinationView(route: route)
                 }
+        }
+    }
+}
+
+private struct PendingTabContent: View {
+    var body: some View {
+        PendingSignsView()
+    }
+}
+
+struct RouteDestinationView: View {
+    let route: Route
+
+    var body: some View {
+        switch route {
+        case .courseDetail(let course):
+            CourseDetailView(course: course)
+        case .location(let destination):
+            LocationSignView(destination: destination)
+        case .photo(let destination):
+            PhotoSignView(destination: destination)
+        case .qr(let destination):
+            QRCodeSignView(destination: destination)
+        case .gesture(let destination):
+            GestureSignView(destination: destination)
+        case .password(let destination):
+            PasswordSignView(destination: destination)
+        case .favoriteLocations:
+            FavoriteLocationsView()
+        case .faceGallery(let phone):
+            FaceGalleryView(phoneNumber: phone)
+        case .imGroups:
+            IMGroupsView()
+        case .imGroup(let groups):
+            IMGroupDetailView(groups: groups)
         }
     }
 }

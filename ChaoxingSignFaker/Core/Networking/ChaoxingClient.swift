@@ -117,7 +117,8 @@ final class ChaoxingClient: @unchecked Sendable {
             uniqueId: uniqueID,
             deviceModel: deviceModel,
             isObsoleteSession: isObsolete,
-            isEnhancedDeviceInformation: true
+            isEnhancedDeviceInformation: true,
+            pictureURL: profile?.pictureURL
         )
     }
 }

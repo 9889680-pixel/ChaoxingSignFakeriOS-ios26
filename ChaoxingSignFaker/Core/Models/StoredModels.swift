@@ -38,13 +38,14 @@ struct StoredSession: Codable, Hashable, Identifiable {
     var deviceModel: String
     var isObsoleteSession: Bool
     var isEnhancedDeviceInformation: Bool
+    var pictureURL: String?
 
     var id: String { phoneNumber }
 
     enum CodingKeys: String, CodingKey {
         case phoneNumber, encryptedPassword, cookies, name, uid, puid, configuredFid
         case deviceCode, isNotRandomizedDeviceCode, isDeviceCodeDuplicatedSignBefore
-        case uniqueId, deviceModel, isObsoleteSession, isEnhancedDeviceInformation
+        case uniqueId, deviceModel, isObsoleteSession, isEnhancedDeviceInformation, pictureURL
     }
 
     init(
@@ -61,7 +62,8 @@ struct StoredSession: Codable, Hashable, Identifiable {
         uniqueId: String,
         deviceModel: String,
         isObsoleteSession: Bool,
-        isEnhancedDeviceInformation: Bool
+        isEnhancedDeviceInformation: Bool,
+        pictureURL: String? = nil
     ) {
         self.phoneNumber = phoneNumber
         self.encryptedPassword = encryptedPassword
@@ -77,6 +79,7 @@ struct StoredSession: Codable, Hashable, Identifiable {
         self.deviceModel = deviceModel
         self.isObsoleteSession = isObsoleteSession
         self.isEnhancedDeviceInformation = isEnhancedDeviceInformation
+        self.pictureURL = pictureURL
     }
 
     init(from decoder: Decoder) throws {
@@ -95,6 +98,7 @@ struct StoredSession: Codable, Hashable, Identifiable {
         deviceModel = try container.decodeIfPresent(String.self, forKey: .deviceModel) ?? ""
         isObsoleteSession = try container.decodeIfPresent(Bool.self, forKey: .isObsoleteSession) ?? false
         isEnhancedDeviceInformation = try container.decodeIfPresent(Bool.self, forKey: .isEnhancedDeviceInformation) ?? false
+        pictureURL = try container.decodeIfPresent(String.self, forKey: .pictureURL)
     }
 
     var maskedPhone: String {

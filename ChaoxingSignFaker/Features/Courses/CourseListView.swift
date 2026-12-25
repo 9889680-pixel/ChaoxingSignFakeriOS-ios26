@@ -37,7 +37,7 @@ struct CourseListView: View {
             .scrollDismissesKeyboard(.immediately)
             .background { AppBackdrop() }
             .scrollIndicators(.hidden)
-            .navigationTitle("签到")
+            .navigationTitle("课程")
             .navigationBarTitleDisplayMode(.large)
             .refreshable {
                 await app.refreshCourses()
