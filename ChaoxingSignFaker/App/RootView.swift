@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -27,11 +26,6 @@ struct RootView: View {
         .task {
             if app.phase == .loading {
                 await app.bootstrap()
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                Task { await app.refreshOnForeground() }
             }
         }
         .overlay(alignment: .top) {

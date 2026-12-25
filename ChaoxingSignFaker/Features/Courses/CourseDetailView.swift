@@ -40,16 +40,8 @@ struct CourseDetailView: View {
             await task.value
         }
         .task {
-            await load(force: true)
-        }
-        .task {
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(120))
-                } catch {
-                    break
-                }
-                await load(force: true, silent: true)
+            if activities.isEmpty {
+                await load(force: false)
             }
         }
     }

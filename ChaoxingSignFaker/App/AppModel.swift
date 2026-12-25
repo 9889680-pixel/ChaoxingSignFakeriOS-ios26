@@ -93,7 +93,6 @@ final class AppModel {
             data.loginSession = session
             save()
             phase = .main
-            startIMRealtimeIfNeeded()
             await loadCourses()
             await processPendingImport()
         } catch {
@@ -130,7 +129,6 @@ final class AppModel {
             save()
             prefillPhone = phone
             phase = .main
-            startIMRealtimeIfNeeded()
             await loadCourses()
             await processPendingImport()
         } catch {
@@ -636,7 +634,6 @@ final class AppModel {
             lastIMReminderResolution.removeAll()
             route = []
             selectedTab = .sign
-            startIMRealtimeIfNeeded()
             await loadCourses()
             guard isCloneSession else { return }
             toast = ToastMessage(text: "已进入 \(clone.profile?.name ?? "对方") 的克隆会话", isError: false)
@@ -659,16 +656,7 @@ final class AppModel {
         imReminders = []
         resolvingIMReminderIDs.removeAll()
         lastIMReminderResolution.removeAll()
-        startIMRealtimeIfNeeded()
         toast = ToastMessage(text: "已退出克隆会话", isError: false)
-    }
-
-    func refreshOnForeground() async {
-        guard phase == .main else { return }
-        pruneExpiredIMReminders()
-        startIMRealtimeIfNeeded()
-        await loadCourses(silent: true)
-        await refreshTimetableIfNeeded()
     }
 
     func startIMRealtimeIfNeeded() {

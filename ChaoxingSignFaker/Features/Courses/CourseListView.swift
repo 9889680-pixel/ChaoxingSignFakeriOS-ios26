@@ -19,12 +19,6 @@ struct CourseListView: View {
                         cloneBanner
                     }
                     quickActions
-                    if !app.imReminders.isEmpty {
-                        IMReminderCard()
-                    }
-                    if !app.lessonReminders.isEmpty {
-                        LessonReminderCard()
-                    }
                     imEntry
                     coursesSection
                         .id("coursesSection")
@@ -40,34 +34,11 @@ struct CourseListView: View {
             .navigationTitle("课程")
             .navigationBarTitleDisplayMode(.large)
             .refreshable {
-                await app.refreshCourses()
-                await app.refreshTimetableIfNeeded(force: true)
+                await app.loadCourses()
             }
             .task {
-                app.startIMRealtimeIfNeeded()
                 if app.courses.isEmpty, !app.isLoadingCourses {
                     await app.loadCourses()
-                }
-                await app.pollLessonSignReminders()
-            }
-            .task {
-                while !Task.isCancelled {
-                    do {
-                        try await Task.sleep(for: .seconds(180))
-                    } catch {
-                        break
-                    }
-                    await app.loadCourses(silent: true)
-                }
-            }
-            .task {
-                while !Task.isCancelled {
-                    app.pruneExpiredIMReminders()
-                    do {
-                        try await Task.sleep(for: .seconds(5))
-                    } catch {
-                        break
-                    }
                 }
             }
             .onChange(of: app.route.count) { _, _ in
