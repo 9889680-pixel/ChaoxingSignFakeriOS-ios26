@@ -13,6 +13,7 @@ struct PendingSignsView: View {
             content
                 .navigationDestination(for: Route.self) { route in
                     RouteDestinationView(route: route)
+                        .toolbar(.visible, for: .navigationBar)
                 }
         }
     }
@@ -20,7 +21,13 @@ struct PendingSignsView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                headerActions
+                HStack(alignment: .center, spacing: 12) {
+                    Text("签到")
+                        .font(.system(size: 34, weight: .bold))
+                    Spacer(minLength: 0)
+                    headerActions
+                }
+                .padding(.top, 38)
                 if app.isLoadingPendingActivities && app.pendingActivities.isEmpty {
                     LoadingStateView(text: "正在检查全部课程")
                         .card()
@@ -68,15 +75,13 @@ struct PendingSignsView: View {
             .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
         }
         .background { AppBackdrop() }
-        .navigationTitle("签到")
-        .navigationBarTitleDisplayMode(.large)
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
         .task { await load() }
     }
 
     private var headerActions: some View {
         HStack(spacing: 0) {
-            Spacer(minLength: 0)
             HStack(spacing: 0) {
                 Button {
                     Task { await load() }
@@ -107,7 +112,6 @@ struct PendingSignsView: View {
             .glassCapsule(interactive: false, clear: true)
             .shadow(color: Color.black.opacity(0.08), radius: 10, y: 3)
         }
-        .padding(.top, 4)
     }
 
     private var autoSignPopover: some View {
