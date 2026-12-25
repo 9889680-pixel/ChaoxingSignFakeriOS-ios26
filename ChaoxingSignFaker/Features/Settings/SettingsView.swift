@@ -34,7 +34,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, AppTheme.pagePadding)
             .readableWidth()
-            .padding(.bottom, 28)
+            .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
         }
         .scrollDismissesKeyboard(.immediately)
         .background { AppBackdrop() }

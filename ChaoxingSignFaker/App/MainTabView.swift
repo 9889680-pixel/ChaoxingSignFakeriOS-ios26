@@ -96,12 +96,6 @@ struct MainTabView: View {
         let isShown = pagerTab == tab
         let side: CGFloat = Self.order(of: tab) < Self.order(of: pagerTab) ? -1 : 1
         content()
-            // Coda applies the floating chrome clearance around the page's
-            // NavigationStack itself, so the inner ScrollView really gets the
-            // inset instead of being clipped by the GeometryReader wrapper.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: CodaTabBar.clearance)
-            }
             .offset(x: isShown ? 0 : side * width)
             .opacity(isShown || leavingTab == tab ? 1 : 0)
             .allowsHitTesting(app.selectedTab == tab)
@@ -115,6 +109,13 @@ struct MainTabView: View {
         case .settings: return 2
         }
     }
+}
+
+/// Shared layout metrics for the floating tab bar.
+enum TabChromeMetrics {
+    /// Floating bar top = 64pt bar + 24pt bottom margin = 88pt above the
+    /// physical bottom; 112pt scroll padding leaves 24pt breathing room.
+    static let scrollBottomPadding: CGFloat = 112
 }
 
 /// Coda's `PageSlide` timing: 0.38s timing curve (0.32, 0.72, 0, 1).
@@ -136,9 +137,10 @@ private struct CodaTabBar: View {
         var id: AppTab { tab }
     }
 
-    /// Coda's clearance: tab bar height + bottom margin + breathing room.
-    /// 64 + 24 + 20 = 108pt so the last row rests fully above the bar.
-    static let clearance: CGFloat = 108
+    /// Bar top sits 88pt above physical bottom (64 bar + 24 margin). Scroll
+    /// content uses explicit 112pt bottom padding inside its own ScrollView so
+    /// the last row always rests above the floating bar.
+    static let clearance: CGFloat = TabChromeMetrics.scrollBottomPadding
     static let horizontalMargin: CGFloat = 12
     static let bottomMargin: CGFloat = 24
 

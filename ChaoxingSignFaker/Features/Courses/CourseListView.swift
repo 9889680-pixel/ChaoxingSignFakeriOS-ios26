@@ -32,7 +32,7 @@ struct CourseListView: View {
                 }
                 .padding(.horizontal, AppTheme.pagePadding)
                 .readableWidth()
-                .padding(.bottom, 24)
+                .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
             }
             .scrollDismissesKeyboard(.immediately)
             .background { AppBackdrop() }

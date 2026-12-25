@@ -20,7 +20,7 @@ struct CourseDetailView: View {
             }
             .padding(.horizontal, AppTheme.pagePadding)
             .readableWidth()
-            .padding(.bottom, 28)
+            .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
         }
         .background { AppBackdrop() }
         .navigationTitle(course.courseName)

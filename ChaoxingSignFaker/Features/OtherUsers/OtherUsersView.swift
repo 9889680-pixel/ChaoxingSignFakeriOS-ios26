@@ -18,7 +18,7 @@ struct OtherUsersView: View {
             }
             .padding(.horizontal, AppTheme.pagePadding)
             .readableWidth()
-            .padding(.bottom, 28)
+            .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
         }
         .background { AppBackdrop() }
         .navigationTitle("代签")

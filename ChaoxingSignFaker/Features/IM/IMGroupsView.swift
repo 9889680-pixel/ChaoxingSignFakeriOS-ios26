@@ -57,7 +57,8 @@ struct IMGroupsView: View {
             }
             .padding(.horizontal, AppTheme.pagePadding)
             .readableWidth()
-            .padding(.vertical, 14)
+            .padding(.top, 14)
+            .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
         }
         .scrollDismissesKeyboard(.immediately)
         .background { AppBackdrop() }

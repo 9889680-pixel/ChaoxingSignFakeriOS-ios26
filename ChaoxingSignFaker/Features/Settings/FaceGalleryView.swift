@@ -62,6 +62,7 @@ struct FaceGalleryView: View {
                     .card()
             }
             .padding()
+            .padding(.bottom, TabChromeMetrics.scrollBottomPadding)
         }
         .background { AppBackdrop() }
         .navigationTitle("人脸照片")
