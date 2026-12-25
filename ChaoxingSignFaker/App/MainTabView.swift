@@ -177,6 +177,11 @@ private struct CodaTabBar: View {
             let pillX = isDragging
                 ? min(max(dragX ?? restX, cellW / 2), geo.size.width - cellW / 2)
                 : restX
+            // The highlight color follows the glass pill under the finger while
+            // dragging; selection itself still commits on release.
+            let highlightedIndex = isDragging
+                ? min(max(Int(pillX / cellW), 0), count - 1)
+                : selectedIndex
 
             ZStack(alignment: .leading) {
                 LiquidLensPill(
@@ -202,7 +207,7 @@ private struct CodaTabBar: View {
                             withAnimation(settle) { selection = item.tab }
                         }
                     } label: {
-                        itemLabel(item)
+                        itemLabel(item, isHighlighted: index == highlightedIndex)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item.title)
@@ -224,9 +229,8 @@ private struct CodaTabBar: View {
         .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isDragging)
     }
 
-    private func itemLabel(_ item: Item) -> some View {
-        let isSelected = selection == item.tab
-        return VStack(spacing: 3) {
+    private func itemLabel(_ item: Item, isHighlighted: Bool) -> some View {
+        VStack(spacing: 3) {
             Image(systemName: item.icon)
                 .font(.system(size: 23, weight: .semibold))
                 .symbolVariant(.fill)
@@ -234,7 +238,8 @@ private struct CodaTabBar: View {
                 .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(isSelected ? Color.appAccent : Color.primary.opacity(0.8))
+        .foregroundStyle(isHighlighted ? Color.appAccent : Color.primary.opacity(0.8))
+        .animation(.easeOut(duration: 0.12), value: isHighlighted)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
     }
