@@ -49,6 +49,7 @@ final class AppModel {
     var showLoginRequired = false
 
     init() {
+        _ = SignNotifications.shared
         var loaded = Persistence.load()
         let hadInlineSecrets = KeychainStore.hasInlineSecrets(loaded)
         let migrated = KeychainStore.hydrate(&loaded)
@@ -302,6 +303,7 @@ final class AppModel {
         autoSignBlockedIDs.insert(id)
         if let message, !message.isEmpty {
             toast = ToastMessage(text: message, isError: true)
+            SignNotifications.shared.notify(title: "自动签到提醒", body: message)
         }
     }
 
@@ -375,9 +377,11 @@ final class AppModel {
         if flow.session?.allSucceeded == true {
             autoSignSucceededIDs.insert(activity.id)
             toast = ToastMessage(text: "已自动签到：\(activity.course.courseName)", isError: false)
+            SignNotifications.shared.notify(title: "位置签到成功", body: activity.course.courseName)
         } else if completed > 0 {
             autoSignSucceededIDs.insert(activity.id)
             toast = ToastMessage(text: "自动签到部分完成：\(activity.course.courseName)", isError: false)
+            SignNotifications.shared.notify(title: "位置签到部分完成", body: activity.course.courseName)
         } else {
             let attempts = (autoSignFailedCounts[activity.id] ?? 0) + 1
             autoSignFailedCounts[activity.id] = attempts
@@ -386,6 +390,7 @@ final class AppModel {
             }
             if let message = rows.first(where: { $0.state == .failed })?.message, !message.isEmpty {
                 toast = ToastMessage(text: "自动签到失败：\(message)", isError: true)
+                SignNotifications.shared.notify(title: "位置签到失败", body: message)
             }
         }
     }
@@ -1148,12 +1153,16 @@ final class AppModel {
     func updatePreferences(_ mutate: (inout Preferences) -> Void) {
         var preferences = data.preferences
         mutate(&preferences)
+        let enabledAutoSign = !data.preferences.autoLocationSignEnabled && preferences.autoLocationSignEnabled
         data.preferences = preferences
         clientInfo = ClientInfo.resolve(
             userAgent: preferences.customizedUserAgent,
             packageName: preferences.customizedPackageName
         )
         save()
+        if enabledAutoSign {
+            SignNotifications.shared.requestAuthorization()
+        }
         Task { await refreshUserAgents() }
         startAutoLocationSignIfNeeded()
     }
