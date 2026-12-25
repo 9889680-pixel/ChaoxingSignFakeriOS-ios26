@@ -75,28 +75,37 @@ struct PendingSignsView: View {
     }
 
     private var headerActions: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 0) {
             Spacer(minLength: 0)
-            Button {
-                Task { await load() }
-            } label: {
-                headerIcon("arrow.clockwise")
-            }
-            .buttonStyle(.plain)
-            .disabled(app.isLoadingPendingActivities)
-            .accessibilityLabel("刷新待签到")
+            HStack(spacing: 0) {
+                Button {
+                    Task { await load() }
+                } label: {
+                    headerIcon("arrow.clockwise")
+                }
+                .buttonStyle(.plain)
+                .disabled(app.isLoadingPendingActivities)
+                .accessibilityLabel("刷新待签到")
 
-            Button {
-                showAutoSignPopover = true
-            } label: {
-                headerIcon("ellipsis")
+                Rectangle()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(width: 1, height: 22)
+
+                Button {
+                    showAutoSignPopover = true
+                } label: {
+                    headerIcon("ellipsis")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("自动签到设置")
+                .popover(isPresented: $showAutoSignPopover, arrowEdge: .top) {
+                    autoSignPopover
+                        .presentationCompactAdaptation(.popover)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("自动签到设置")
-            .popover(isPresented: $showAutoSignPopover, arrowEdge: .top) {
-                autoSignPopover
-                    .presentationCompactAdaptation(.popover)
-            }
+            .padding(4)
+            .glassCapsule(interactive: false, clear: true)
+            .shadow(color: Color.black.opacity(0.08), radius: 10, y: 3)
         }
         .padding(.top, 4)
     }
@@ -154,10 +163,7 @@ struct PendingSignsView: View {
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(width: 44, height: 44)
-            .background(Color.appElevated, in: Circle())
-            .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.06), radius: 8, y: 2)
-            .contentShape(Circle())
+            .contentShape(Rectangle())
     }
 
     private var ongoingActivities: [SignActivity] {
