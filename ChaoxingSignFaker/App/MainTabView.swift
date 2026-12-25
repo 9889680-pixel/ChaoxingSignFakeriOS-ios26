@@ -153,7 +153,6 @@ private struct CodaTabBar: View {
     @State private var dragX: CGFloat?
     @State private var isDragging = false
     @State private var isPressing = false
-    @State private var pressX: CGFloat?
 
     private let innerInset: CGFloat = 4
     private let contentHeight: CGFloat = 56
@@ -172,9 +171,20 @@ private struct CodaTabBar: View {
                 : restX
 
             ZStack(alignment: .leading) {
-                selectionPill
-                    .frame(width: max(cellW - 8, 1), height: contentHeight)
-                    .position(x: pillX, y: geo.size.height / 2)
+                LiquidLensPill(
+                    centerX: pillX,
+                    pillWidth: max(cellW - 8, 1),
+                    pillHeight: contentHeight,
+                    animateMovement: !isDragging && !reduceMotion,
+                    lifted: isPressing,
+                    restingColor: colorScheme == .dark
+                        ? UIColor.white.withAlphaComponent(0.10)
+                        : UIColor.black.withAlphaComponent(0.075)
+                )
+                .frame(width: geo.size.width, height: contentHeight)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
                 ForEach(Array(Self.items.enumerated()), id: \.element.id) { index, item in
                     Button {
@@ -201,45 +211,9 @@ private struct CodaTabBar: View {
         .tabBarTouchBarrier()
         .glassCapsule(interactive: true)
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: isPressing ? 16 : 12, y: isPressing ? 6 : 4)
-        .scaleEffect(isPressing ? (isDragging ? 1.012 : 1.018) : 1.0)
+        .scaleEffect(isPressing ? (isDragging ? 1.004 : 1.008) : 1.0)
         .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isPressing)
         .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isDragging)
-        .overlay {
-            // Finger-following specular glint. Child Buttons consume the UIKit
-            // touch before glassEffect's own interactive gesture sees it, so
-            // the pressed/bulged glass response is driven explicitly here.
-            GeometryReader { geo in
-                if isPressing, let pressX {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    Color.white.opacity(colorScheme == .dark ? 0.24 : 0.42),
-                                    Color.white.opacity(0)
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: 48
-                            )
-                        )
-                        .frame(width: 104, height: 104)
-                        .position(
-                            x: min(max(pressX, 24), geo.size.width - 24),
-                            y: geo.size.height / 2
-                        )
-                        .blendMode(.plusLighter)
-                        .transition(.opacity)
-                }
-            }
-            .clipShape(Capsule(style: .continuous))
-            .allowsHitTesting(false)
-            .animation(.easeOut(duration: 0.16), value: isPressing)
-        }
-    }
-
-    private var selectionPill: some View {
-        Capsule(style: .continuous)
-            .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.075))
     }
 
     private func itemLabel(_ item: Item) -> some View {
@@ -263,7 +237,6 @@ private struct CodaTabBar: View {
                 if !isPressing {
                     isPressing = true
                 }
-                pressX = value.location.x
                 guard !Self.items.isEmpty,
                       abs(value.translation.width) > abs(value.translation.height),
                       abs(value.translation.width) >= 8 else { return }
@@ -285,7 +258,6 @@ private struct CodaTabBar: View {
                     dragX = nil
                     isDragging = false
                     isPressing = false
-                    pressX = nil
                 }
             }
     }
