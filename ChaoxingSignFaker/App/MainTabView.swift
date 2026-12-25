@@ -174,9 +174,6 @@ private struct CodaTabBar: View {
     var onReselect: (AppTab) -> Void = { _ in }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dragX: CGFloat?
-    @State private var isDragging = false
-    @State private var isPressing = false
 
     private let innerInset: CGFloat = 4
     private let contentHeight: CGFloat = 56
@@ -189,15 +186,7 @@ private struct CodaTabBar: View {
             let count = max(Self.items.count, 1)
             let cellW = max(geo.size.width, 1) / CGFloat(count)
             let selectedIndex = Self.items.firstIndex { $0.tab == selection } ?? 0
-            let restX = cellW * (CGFloat(selectedIndex) + 0.5)
-            let pillX = isDragging
-                ? min(max(dragX ?? restX, cellW / 2), geo.size.width - cellW / 2)
-                : restX
-            // The highlight color follows the glass pill under the finger while
-            // dragging; selection itself still commits on release.
-            let highlightedIndex = isDragging
-                ? min(max(Int(pillX / cellW), 0), count - 1)
-                : selectedIndex
+            let pillX = cellW * (CGFloat(selectedIndex) + 0.5)
 
             ZStack(alignment: .leading) {
                 Capsule()
@@ -208,7 +197,7 @@ private struct CodaTabBar: View {
                     )
                     .frame(width: max(cellW - 8, 1), height: contentHeight)
                     .position(x: pillX, y: geo.size.height / 2)
-                    .animation(isDragging ? nil : settle, value: pillX)
+                    .animation(settle, value: pillX)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
 
@@ -220,26 +209,21 @@ private struct CodaTabBar: View {
                             withAnimation(settle) { selection = item.tab }
                         }
                     } label: {
-                        itemLabel(item, isHighlighted: index == highlightedIndex)
+                        itemLabel(item, isHighlighted: index == selectedIndex)
+                            .frame(width: cellW, height: contentHeight)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item.title)
                     .accessibilityAddTraits(selection == item.tab ? .isSelected : [])
-                    .frame(width: cellW, height: contentHeight)
                     .position(x: cellW * (CGFloat(index) + 0.5), y: geo.size.height / 2)
                 }
             }
-            .contentShape(Rectangle())
-            .simultaneousGesture(dragGesture(cellW: cellW, count: count))
         }
         .frame(height: contentHeight)
         .padding(innerInset)
-        .tabBarTouchBarrier()
-        .glassCapsule(interactive: true, clear: true)
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: isPressing ? 16 : 12, y: isPressing ? 6 : 4)
-        .scaleEffect(isPressing ? (isDragging ? 1.004 : 1.008) : 1.0)
-        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isPressing)
-        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isDragging)
+        .glassCapsule(interactive: false, clear: true)
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.09), radius: 12, y: 4)
     }
 
     private func itemLabel(_ item: Item, isHighlighted: Bool) -> some View {
@@ -252,40 +236,7 @@ private struct CodaTabBar: View {
                 .lineLimit(1)
         }
         .foregroundStyle(Color.black)
-        .animation(.easeOut(duration: 0.12), value: isHighlighted)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-    }
-
-    private func dragGesture(cellW: CGFloat, count: Int) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                if !isPressing {
-                    isPressing = true
-                }
-                guard !Self.items.isEmpty,
-                      abs(value.translation.width) > abs(value.translation.height),
-                      abs(value.translation.width) >= 8 else { return }
-                isDragging = true
-                dragX = value.location.x
-                // Keep the pill under the finger while dragging, but do not
-                // change the selected page yet. Native UITabBarController
-                // (Aidoku) only commits a tab change on touch-up.
-            }
-            .onEnded { value in
-                let wasDragging = isDragging
-                let tab: AppTab? = {
-                    guard wasDragging, !Self.items.isEmpty else { return nil }
-                    let index = min(max(Int(value.location.x / cellW), 0), count - 1)
-                    return Self.items[index].tab
-                }()
-                withAnimation(settle) {
-                    if let tab { selection = tab }
-                    dragX = nil
-                    isDragging = false
-                    isPressing = false
-                }
-            }
     }
 }
 
