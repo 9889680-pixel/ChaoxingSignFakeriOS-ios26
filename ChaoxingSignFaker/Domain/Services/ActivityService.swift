@@ -54,19 +54,28 @@ enum ActivityService {
         guard !courses.isEmpty else { return ([], 0) }
         var collected: [SignActivity] = []
         var failures = 0
-        await withTaskGroup(of: [SignActivity]?.self) { group in
-            for course in courses {
-                group.addTask {
-                    try? await fetchActivities(client: client, course: course)
+        // Fetch in small batches so opening the sign-in tab doesn't fire every
+        // course request at once and trip server rate limiting.
+        let batchSize = 4
+        var start = 0
+        while start < courses.count {
+            let end = min(start + batchSize, courses.count)
+            let batch = Array(courses[start..<end])
+            await withTaskGroup(of: [SignActivity]?.self) { group in
+                for course in batch {
+                    group.addTask {
+                        try? await fetchActivities(client: client, course: course)
+                    }
+                }
+                for await value in group {
+                    if let value {
+                        collected.append(contentsOf: value)
+                    } else {
+                        failures += 1
+                    }
                 }
             }
-            for await value in group {
-                if let value {
-                    collected.append(contentsOf: value)
-                } else {
-                    failures += 1
-                }
-            }
+            start = end
         }
         var seen = Set<Int64>()
         let merged = collected
