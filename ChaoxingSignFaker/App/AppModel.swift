@@ -848,13 +848,13 @@ final class AppModel {
                 lessonReminders = reminders
                 if !reminders.isEmpty || Date() >= deadline { break }
                 do {
-                    try await Task.sleep(for: .seconds(20))
+                    try await Task.sleep(for: .seconds(10))
                 } catch {
                     return
                 }
             }
             do {
-                try await Task.sleep(for: .seconds(60))
+                try await Task.sleep(for: .seconds(30))
             } catch {
                 break
             }
