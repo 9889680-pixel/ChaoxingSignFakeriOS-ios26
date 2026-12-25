@@ -200,20 +200,17 @@ private struct CodaTabBar: View {
                 : selectedIndex
 
             ZStack(alignment: .leading) {
-                LiquidLensPill(
-                    centerX: pillX,
-                    pillWidth: max(cellW - 8, 1),
-                    pillHeight: contentHeight,
-                    animateMovement: !isDragging && !reduceMotion,
-                    lifted: isPressing,
-                    restingColor: colorScheme == .dark
-                        ? UIColor.white.withAlphaComponent(0.10)
-                        : UIColor.black.withAlphaComponent(0.075)
-                )
-                .frame(width: geo.size.width, height: contentHeight)
-                .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                Capsule()
+                    .fill(
+                        colorScheme == .dark
+                            ? Color.white.opacity(0.14)
+                            : Color.black.opacity(0.08)
+                    )
+                    .frame(width: max(cellW - 8, 1), height: contentHeight)
+                    .position(x: pillX, y: geo.size.height / 2)
+                    .animation(isDragging ? nil : settle, value: pillX)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
 
                 ForEach(Array(Self.items.enumerated()), id: \.element.id) { index, item in
                     Button {
