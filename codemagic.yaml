@@ -2,30 +2,40 @@ workflows:
   android-release:
     name: XinJiangDaka Android Release
     max_build_duration: 120
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     environment:
       java: 21
     scripts:
-      - name: Install Android SDK components
+      - name: Setup Android SDK
         script: |
           set +e
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           SDKMGR=$(command -v sdkmanager)
           if [ -z "$SDKMGR" ]; then
-            for base in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$HOME/android-sdk" "/usr/local/lib/android/sdk"; do
+            for base in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$HOME/Library/Android/sdk" "/usr/local/share/android-sdk" "/opt/homebrew/share/android-commandlinetools"; do
               if [ -n "$base" ] && [ -x "$base/cmdline-tools/latest/bin/sdkmanager" ]; then
-                SDKMGR="$base/cmdline-tools/latest/bin/sdkmanager"; break
+                SDKMGR="$base/cmdline-tools/latest/bin/sdkmanager"; export ANDROID_HOME="$base"; export ANDROID_SDK_ROOT="$base"; break
               fi
             done
           fi
-          echo "SDKMGR=$SDKMGR ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          if [ -n "$SDKMGR" ]; then
-            yes | "$SDKMGR" --licenses >/dev/null 2>&1
-            "$SDKMGR" "platforms;android-37.2" "build-tools;37.0.0" || true
+          if [ -z "$SDKMGR" ]; then
+            echo "No sdkmanager found, installing command line tools"
+            mkdir -p "$HOME/android-sdk/cmdline-tools"
+            curl -sL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-mac-13114758_latest.zip"
+            rm -rf /tmp/cmdline-tools-unzip && unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-unzip
+            rm -rf "$HOME/android-sdk/cmdline-tools/latest"
+            mv /tmp/cmdline-tools-unzip/cmdline-tools "$HOME/android-sdk/cmdline-tools/latest"
+            SDKMGR="$HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager"
           fi
-          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+          echo "SDKMGR=$SDKMGR ANDROID_HOME=$ANDROID_HOME JAVA_HOME=$JAVA_HOME"
+          yes | "$SDKMGR" --licenses >/dev/null 2>&1
+          "$SDKMGR" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" || true
       - name: Build release APK
         script: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --console=plain
+          ls -lh app/build/outputs/apk/release/
     artifacts:
       - app/build/outputs/apk/release/*.apk
