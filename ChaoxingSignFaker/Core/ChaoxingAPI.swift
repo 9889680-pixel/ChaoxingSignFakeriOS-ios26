@@ -187,13 +187,13 @@ final class ChaoxingAPI {
             ("courseId", "\(course.courseId)"),
             ("classId", "\(course.classId)")
         ])
-        var (data, _) = try await http.send(url)
-        var root = try parseJSON(data)
+        var response = try await http.send(url)
+        var root = try parseJSON(response.0)
         if root["data"] == nil && jint(root["result"]) == 0 {
             // 登录过期时尝试重新登录一次
             try await relogin()
-            (data, _) = try await http.send(url)
-            root = try parseJSON(data)
+            response = try await http.send(url)
+            root = try parseJSON(response.0)
         }
         guard let payload = root["data"] as? [String: Any] else { return [] }
         var ext = ""
