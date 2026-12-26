@@ -1,0 +1,31 @@
+workflows:
+  android-release:
+    name: XinJiangDaka Android Release
+    max_build_duration: 120
+    instance_type: linux_x2
+    environment:
+      java: 21
+    scripts:
+      - name: Install Android SDK components
+        script: |
+          set +e
+          SDKMGR=$(command -v sdkmanager)
+          if [ -z "$SDKMGR" ]; then
+            for base in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$HOME/android-sdk" "/usr/local/lib/android/sdk"; do
+              if [ -n "$base" ] && [ -x "$base/cmdline-tools/latest/bin/sdkmanager" ]; then
+                SDKMGR="$base/cmdline-tools/latest/bin/sdkmanager"; break
+              fi
+            done
+          fi
+          echo "SDKMGR=$SDKMGR ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses >/dev/null 2>&1
+            "$SDKMGR" "platforms;android-37.2" "build-tools;37.0.0" || true
+          fi
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+      - name: Build release APK
+        script: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --console=plain
+    artifacts:
+      - app/build/outputs/apk/release/*.apk

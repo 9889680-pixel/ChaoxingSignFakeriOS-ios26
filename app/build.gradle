@@ -1,0 +1,149 @@
+/*
+ * Copyright (c) 2025-2026, @aquamarine5 (@海蓝色的咕咕鸽). All Rights Reserved.
+ * Author: aquamarine5@163.com (Github: https://github.com/aquamarine5) and Brainspark (previously RenegadeCreation)
+ * Repository: https://github.com/aquamarine5/ChaoxingSignFaker
+ */
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    id("com.google.protobuf") version "0.9.6"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
+}
+
+
+android {
+    namespace = "org.aquamarine5.brainspark.chaoxingsignfaker"
+    compileSdk = 37
+    compileSdkMinor = 2
+    buildToolsVersion = "37.0.0"
+
+    defaultConfig {
+        ndk {
+            //noinspection ChromeOsAbiSupport
+            abiFilters "arm64-v8a"
+        }
+        applicationId = "org.aquamarine5.brainspark.chaoxingsignfaker"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1_2100_1221
+        versionName = "1.21.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        register("chaoxingsignfaker") {
+            storeFile file("../xinjiang.jks")
+            storePassword "xinjiang2026"
+            keyAlias "xinjiang"
+            keyPassword "xinjiang2026"
+        }
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    buildTypes {
+        release {
+            optimization {
+                enable = true // Enables code and resource optimizations.
+            }
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro"
+            )
+            signingConfig signingConfigs.chaoxingsignfaker
+            buildConfigField("String", "releaseDate", "\"${new Date().format('yyyy-MM-dd HH:mm:ss')}\"")
+            buildConfigField("String", "umengChannel", "\"android\"")
+        }
+        debug {
+            signingConfig signingConfigs.chaoxingsignfaker
+            buildConfigField("String", "releaseDate", "\"${new Date().format('yyyy-MM-dd HH:mm:ss')}\"")
+            buildConfigField("String", "umengChannel", "\"android\"")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+    buildFeatures {
+        compose = true
+    }
+}
+
+composeCompiler {
+    reportsDestination = layout.buildDirectory.dir("compose_compiler")
+    metricsDestination = layout.buildDirectory.dir("compose_compiler")
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:4.36.2"
+    }
+
+    generateProtoTasks {
+        all().each { task ->
+            task.builtins {
+                java {
+                    option 'lite'
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation(libs.hyphenate.chat)
+    implementation(libs.reorderable)
+    implementation(libs.lbsyun.base)
+    implementation libs.patternlocker
+    implementation libs.androidx.material
+    implementation(libs.colorpicker.compose)
+    implementation libs.ui
+    implementation libs.core
+    implementation libs.camera.mlkit.vision
+    implementation libs.barcode.scanning
+    implementation libs.androidx.camera.core
+    implementation libs.androidx.camera.camera2
+    implementation libs.androidx.camera.lifecycle
+    implementation libs.androidx.camera.view
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation libs.accompanist.permissions
+    implementation libs.baidumapsdk.location
+        implementation libs.common
+    implementation libs.asms
+    implementation libs.kotlinx.serialization.json
+    implementation libs.androidx.navigation.compose
+    implementation libs.androidx.datastore
+    implementation libs.baidumapsdk.map
+    implementation libs.baidumapsdk.search
+    implementation libs.protobuf.javalite
+    implementation(libs.fastjson2)
+    implementation(libs.okhttp)
+    implementation(files("libs/onnxruntime-android-1.29.0-minimal-captcha.aar"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.activity.ktx)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.ui.test.junit4)
+    debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
+}
